@@ -1,4 +1,5 @@
 import Foundation
+import UserNotifications
 
 final class AuthService: ObservableObject {
     static let shared = AuthService()
@@ -89,6 +90,32 @@ final class AuthService: ObservableObject {
             await MainActor.run {
                 self.currentUser = user
             }
+        }
+    }
+
+    /// Permanently deletes the user's data on the server and on this device,
+    /// which sends them back to onboarding. Throws (and changes nothing locally)
+    /// if the server delete fails.
+    func deleteAccount() async throws {
+        guard let user = currentUser else { return }
+
+        try await supabase.deleteUserAccount(id: user.id)
+
+        await SubscriptionService.shared.resetUser()
+        NotificationService.shared.cancelAllNotifications()
+        UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        try? FileManager.default.removeItem(at: documents.appendingPathComponent("couple_photo.jpg"))
+
+        if let domain = Bundle.main.bundleIdentifier {
+            UserDefaults.standard.removePersistentDomain(forName: domain)
+        }
+
+        await MainActor.run {
+            TimelineStore.shared.reset()
+            self.currentUser = nil
+            self.isAuthenticated = false
         }
     }
 

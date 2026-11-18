@@ -39,6 +39,10 @@ struct DailyIDoApp: App {
                 }
             }
             .preferredColorScheme(.light)
+            .onChange(of: authService.isAuthenticated) { isAuthenticated in
+                // After account deletion, onboarding starts over from scratch.
+                if !isAuthenticated { isOnboardingComplete = false }
+            }
         }
     }
 }

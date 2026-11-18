@@ -14,6 +14,9 @@ struct SettingsView: View {
     @StateObject private var notificationService = NotificationService.shared
     @State private var notificationsDenied = false
     @State private var showEnableRemindersConfirm = false
+    @State private var showDeleteAccountConfirm = false
+    @State private var isDeletingAccount = false
+    @State private var showDeleteAccountError = false
     var onDone: (() -> Void)?
     var onRestartTutorial: (() -> Void)?
 
@@ -334,6 +337,18 @@ struct SettingsView: View {
                             }
                         }
 
+                        // Account Section
+                        SettingsSection(title: "Account") {
+                            SettingsActionRow(
+                                icon: "trash",
+                                title: "Delete Account",
+                                isDestructive: true,
+                                isLoading: isDeletingAccount
+                            ) {
+                                showDeleteAccountConfirm = true
+                            }
+                        }
+
                         // App Info
                         VStack(spacing: 8) {
                             HStack(spacing: 4) {
@@ -396,6 +411,19 @@ struct SettingsView: View {
             } message: {
                 Text("You'll receive a daily reminder to check your wedding tip.")
             }
+            .alert("Delete your account?", isPresented: $showDeleteAccountConfirm) {
+                Button("Delete", role: .destructive) {
+                    deleteAccount()
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This permanently deletes your wedding details, to-dos, favorites, timeline and photo. It can't be undone.\n\nIf you have Pro, it stays with your Apple ID. Tap Restore Purchases to get it back. To stop a subscription, cancel it in your iPhone's Settings.")
+            }
+            .alert("Couldn't delete your account", isPresented: $showDeleteAccountError) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Nothing was deleted. Check your connection and try again.")
+            }
             .sheet(isPresented: $showMeetThePlanners) {
                 MeetThePlannersView()
             }
@@ -407,6 +435,20 @@ struct SettingsView: View {
             }
             .sheet(isPresented: $showFeedbackForm) {
                 FeedbackFormView()
+            }
+        }
+    }
+
+    private func deleteAccount() {
+        isDeletingAccount = true
+        Task {
+            do {
+                try await AuthService.shared.deleteAccount()
+                HapticManager.shared.success()
+            } catch {
+                print("⚠️ [Settings] Failed to delete account: \(error)")
+                isDeletingAccount = false
+                showDeleteAccountError = true
             }
         }
     }

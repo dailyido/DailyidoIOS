@@ -35,6 +35,14 @@ final class SupabaseService {
         print("✅ [Supabase] User upserted: \(user.id)")
     }
 
+    /// Removes the user and all their data (see add_delete_account_function.sql).
+    func deleteUserAccount(id: UUID) async throws {
+        try await client
+            .rpc("delete_user_account", params: ["p_user_id": id.uuidString])
+            .execute()
+        print("✅ [Supabase] User deleted: \(id)")
+    }
+
     func updateUser(_ user: User) async throws {
         try await client
             .from("users")

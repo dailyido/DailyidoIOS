@@ -47,6 +47,19 @@ final class TimelineStore: ObservableObject {
         await syncFromRemote()
     }
 
+    /// Clears everything in memory after account deletion, without saving.
+    /// The next open loads fresh for the new user.
+    func reset() {
+        remoteSaveTask?.cancel()
+        remoteSaveTask = nil
+        questionnaire = TimelineQuestionnaire()
+        overrides = [:]
+        results = [:]
+        sunset = nil
+        updatedAt = .distantPast
+        isLoaded = false
+    }
+
     /// Answers we already know from onboarding: date, names, location.
     private static func prefilled() -> TimelineQuestionnaire {
         var q = TimelineQuestionnaire()

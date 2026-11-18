@@ -329,6 +329,13 @@ final class SubscriptionService: NSObject, ObservableObject, PurchasesDelegate {
         Superwall.shared.identify(userId: userId)
     }
 
+    /// Forget the current user in RevenueCat and Superwall (account deletion).
+    /// Purchases stay with the Apple ID and come back with Restore Purchases.
+    func resetUser() async {
+        _ = try? await Purchases.shared.logOut()
+        Superwall.shared.reset()
+    }
+
     /// Set subscriber attributes in RevenueCat for easy identification
     func setUserAttributes(name: String?, partnerName: String?, weddingDate: Date?, weddingVenue: String? = nil, weddingTown: String? = nil, referralSource: String? = nil) {
         var attributes: [String: String] = [:]
