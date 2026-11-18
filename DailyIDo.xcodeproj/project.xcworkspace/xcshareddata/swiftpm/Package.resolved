@@ -1,13 +1,13 @@
 {
-  "originHash" : "cca3563fdef447467780ae7b83738e731d4f72f9cb2227e3e63c5eb5a6b9b87b",
+  "originHash" : "3fb1b2dbc07365f5b45ef9d938db0f027c66c0f7151be4ab14147d1f33df0d7c",
   "pins" : [
     {
       "identity" : "paydirt-ios",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/Paydirt-AI/paydirt-ios",
       "state" : {
-        "revision" : "4935c1941f6349ef0a20aad278d8c37178babf24",
-        "version" : "2.0.1"
+        "revision" : "40a85b1711825dbcf68c0770abfa2036a7abb791",
+        "version" : "2.3.0"
       }
     },
     {
@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/RevenueCat/purchases-ios-spm.git",
       "state" : {
-        "revision" : "e2524b647f9b7dd81297cf7e2e51516f46f62b26",
-        "version" : "5.82.0"
+        "revision" : "5f7c6a01399038a20fe568d4c68db66b55865f6c",
+        "version" : "5.103.1"
       }
     },
     {
@@ -24,8 +24,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/ceeK/Solar",
       "state" : {
-        "revision" : "c2b96f2d5fb7f835b91cefac5e83101f54643901",
-        "version" : "3.0.1"
+        "revision" : "c31adf999dfd1d3fdc66052e95cc73dd0edbd5ec",
+        "version" : "4.0.1"
       }
     },
     {
@@ -33,26 +33,26 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/supabase/supabase-swift",
       "state" : {
-        "revision" : "f633f1ce9ff6dac9f33a1717d191a6c3985148fa",
-        "version" : "2.39.0"
+        "revision" : "ed28cff9d3d246f54ebe75e52a7334e0a2f366de",
+        "version" : "2.55.7"
       }
     },
     {
-      "identity" : "superscript-ios",
+      "identity" : "superscript-ios-next",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/superwall/Superscript-iOS",
+      "location" : "https://github.com/superwall/superscript-ios-next",
       "state" : {
-        "revision" : "9ecdb97d84e94cdde3bfa63401903ec764a8f414",
-        "version" : "0.1.17"
+        "revision" : "6388170521587bdad417485ba82bffe05d4d2a30",
+        "version" : "1.0.18"
       }
     },
     {
       "identity" : "superwall-ios",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/superwall-me/Superwall-iOS",
+      "location" : "https://github.com/superwall/Superwall-iOS",
       "state" : {
-        "revision" : "bd32d30383bf0f2bab4a1725f778e5e28722fdcc",
-        "version" : "3.12.5"
+        "revision" : "035d7d093b4f7ae837ae9b80b4ab9fd2b72f1e92",
+        "version" : "4.19.1"
       }
     },
     {

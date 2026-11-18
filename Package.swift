@@ -12,11 +12,11 @@ let package = Package(
             targets: ["DailyIDo"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/supabase/supabase-swift", from: "2.0.0"),
-        .package(url: "https://github.com/RevenueCat/purchases-ios-spm.git", from: "5.0.0"),
-        .package(url: "https://github.com/superwall-me/Superwall-iOS", from: "3.0.0"),
-        .package(url: "https://github.com/ceeK/Solar", from: "3.0.0"),
-        .package(url: "https://github.com/Paydirt-AI/paydirt-ios", from: "2.0.0"),
+        .package(url: "https://github.com/supabase/supabase-swift", from: "2.55.7"),
+        .package(url: "https://github.com/RevenueCat/purchases-ios-spm.git", from: "5.103.1"),
+        .package(url: "https://github.com/superwall/Superwall-iOS", from: "4.19.1"),
+        .package(url: "https://github.com/ceeK/Solar", from: "4.0.1"),
+        .package(url: "https://github.com/Paydirt-AI/paydirt-ios", from: "2.3.0"),
     ],
     targets: [
         .target(

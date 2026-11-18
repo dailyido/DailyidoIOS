@@ -15,19 +15,22 @@ final class SubscriptionService: NSObject, ObservableObject, PurchasesDelegate {
     // MARK: - PurchasesDelegate
 
     /// Called by RevenueCat whenever customer info changes (purchases, restores, renewals)
-    nonisolated func purchases(_ purchases: Purchases, receivedUpdated customerInfo: CustomerInfo) {
+    nonisolated func purchases(_ purchases: Purchases, receivedUpdated customerInfo: RevenueCat.CustomerInfo) {
         let isPremium = customerInfo.entitlements[Constants.Entitlements.premium]?.isActive == true
         print("💳 [Subscription] RevenueCat delegate: entitlement active = \(isPremium)")
 
-        if isPremium {
-            Superwall.shared.subscriptionStatus = .active
-        } else {
-            Superwall.shared.subscriptionStatus = .inactive
-        }
+        syncSuperwallStatus(isPremium: isPremium)
 
         Task { @MainActor in
             self.isSubscribed = isPremium
         }
+    }
+
+    /// Superwall v4 tracks entitlements; mirror RevenueCat's single Pro entitlement.
+    nonisolated private func syncSuperwallStatus(isPremium: Bool) {
+        Superwall.shared.subscriptionStatus = isPremium
+            ? .active([SuperwallKit.Entitlement(id: Constants.Entitlements.premium)])
+            : .inactive
     }
 
     func configure() {
@@ -38,20 +41,13 @@ final class SubscriptionService: NSObject, ObservableObject, PurchasesDelegate {
 
         // Configure RevenueCat first.
         //
-        // Force StoreKit 1. Purchases are made through the Superwall PurchaseController,
-        // which hands us a StoreKit 1 SKProduct that we bridge via
-        // StoreProduct(sk1Product:) in RCPurchaseController. RevenueCat v5 defaults to
-        // StoreKit 2, which has no SK1 payment wrapper and rejects SK1-bridged purchases
-        // with configurationError (RevenueCat.ErrorCode 23) — every subscribe attempt
-        // failed with "An error occurred" on the paywall. v4 defaulted to StoreKit 1,
-        // so this restores the behavior the app's purchase flow relies on.
+        // Both RevenueCat v5 and Superwall v4 default to StoreKit 2, and
+        // RCPurchaseController purchases the StoreKit 2 product Superwall passes it.
+        // Keep the two on the same StoreKit version: mixing them (e.g. forcing
+        // RevenueCat to StoreKit 1) makes every paywall purchase fail.
         Purchases.logLevel = .debug
-        Purchases.configure(
-            with: Configuration.Builder(withAPIKey: Constants.revenueCatAPIKey)
-                .with(storeKitVersion: .storeKit1)
-                .build()
-        )
-        print("🔧 [SubscriptionService] RevenueCat configured (StoreKit 1)")
+        Purchases.configure(withAPIKey: Constants.revenueCatAPIKey)
+        print("🔧 [SubscriptionService] RevenueCat configured (StoreKit 2)")
 
         // Create purchase controller for Superwall + RevenueCat integration
         let controller = RCPurchaseController()
@@ -96,13 +92,8 @@ final class SubscriptionService: NSObject, ObservableObject, PurchasesDelegate {
             print("💳 [Subscription] All entitlements: \(customerInfo.entitlements.all.keys)")
 
             // IMPORTANT: Sync subscription status to Superwall
-            if isPremium {
-                Superwall.shared.subscriptionStatus = .active
-                print("💳 [Subscription] Set Superwall status to .active")
-            } else {
-                Superwall.shared.subscriptionStatus = .inactive
-                print("💳 [Subscription] Set Superwall status to .inactive")
-            }
+            syncSuperwallStatus(isPremium: isPremium)
+            print("💳 [Subscription] Set Superwall status to \(isPremium ? ".active" : ".inactive")")
 
             await MainActor.run {
                 self.isSubscribed = isPremium
@@ -148,23 +139,23 @@ final class SubscriptionService: NSObject, ObservableObject, PurchasesDelegate {
     }
 
     func showPaywall(event: String) {
-        Superwall.shared.register(event: event)
+        Superwall.shared.register(placement: event)
     }
 
     func registerAppOpen() {
-        Superwall.shared.register(event: Constants.SuperwallEvents.appOpen)
+        Superwall.shared.register(placement: Constants.SuperwallEvents.appOpen)
     }
 
     func registerSessionStart() {
-        Superwall.shared.register(event: Constants.SuperwallEvents.sessionStart)
+        Superwall.shared.register(placement: Constants.SuperwallEvents.sessionStart)
     }
 
     func registerFeatureLocked() {
-        Superwall.shared.register(event: Constants.SuperwallEvents.featureLocked)
+        Superwall.shared.register(placement: Constants.SuperwallEvents.featureLocked)
     }
 
     func registerPaywallDeclined() {
-        Superwall.shared.register(event: Constants.SuperwallEvents.paywallDeclined)
+        Superwall.shared.register(placement: Constants.SuperwallEvents.paywallDeclined)
     }
 
     func showOnboardingPaywall() async {
@@ -175,7 +166,7 @@ final class SubscriptionService: NSObject, ObservableObject, PurchasesDelegate {
         print("🎯 [Superwall] ========================================")
 
         await withCheckedContinuation { continuation in
-            Superwall.shared.register(event: Constants.SuperwallEvents.onboardingComplete) {
+            Superwall.shared.register(placement: Constants.SuperwallEvents.onboardingComplete) {
                 print("🎯 [Superwall] Paywall dismissed or no paywall shown for onboarding_complete")
                 continuation.resume()
             }
@@ -192,7 +183,7 @@ final class SubscriptionService: NSObject, ObservableObject, PurchasesDelegate {
         print("🎯 [Superwall] ========================================")
 
         await withCheckedContinuation { continuation in
-            Superwall.shared.register(event: Constants.SuperwallEvents.tipLimitReached) {
+            Superwall.shared.register(placement: Constants.SuperwallEvents.tipLimitReached) {
                 print("🎯 [Superwall] Paywall dismissed or no paywall shown for tip_limit_reached")
                 continuation.resume()
             }
@@ -210,7 +201,7 @@ final class SubscriptionService: NSObject, ObservableObject, PurchasesDelegate {
         print("🎯 [Superwall] ========================================")
 
         await withCheckedContinuation { continuation in
-            Superwall.shared.register(event: Constants.SuperwallEvents.freeTrialEnded) {
+            Superwall.shared.register(placement: Constants.SuperwallEvents.freeTrialEnded) {
                 print("🎯 [Superwall] Hard paywall completed for free_trial_ended")
                 continuation.resume()
             }
@@ -229,7 +220,7 @@ final class SubscriptionService: NSObject, ObservableObject, PurchasesDelegate {
         print("🎯 [Superwall] ========================================")
 
         await withCheckedContinuation { continuation in
-            Superwall.shared.register(event: Constants.SuperwallEvents.proBadgeTapped) {
+            Superwall.shared.register(placement: Constants.SuperwallEvents.proBadgeTapped) {
                 print("🎯 [Superwall] Paywall dismissed for pro_badge_tapped")
                 continuation.resume()
             }
@@ -258,7 +249,7 @@ final class SubscriptionService: NSObject, ObservableObject, PurchasesDelegate {
         print("🎯 [Superwall] ========================================")
 
         await withCheckedContinuation { continuation in
-            Superwall.shared.register(event: Constants.SuperwallEvents.swipeBackLimitReached) {
+            Superwall.shared.register(placement: Constants.SuperwallEvents.swipeBackLimitReached) {
                 print("🎯 [Superwall] Paywall dismissed for swipe_back_limit_reached")
                 continuation.resume()
             }
@@ -314,11 +305,7 @@ final class SubscriptionService: NSObject, ObservableObject, PurchasesDelegate {
             let isPremium = customerInfo.entitlements[Constants.Entitlements.premium]?.isActive == true
             print("💳 [Subscription] identifyUser login complete: entitlement active = \(isPremium)")
 
-            if isPremium {
-                Superwall.shared.subscriptionStatus = .active
-            } else {
-                Superwall.shared.subscriptionStatus = .inactive
-            }
+            self.syncSuperwallStatus(isPremium: isPremium)
 
             Task { @MainActor in
                 self.isSubscribed = isPremium
