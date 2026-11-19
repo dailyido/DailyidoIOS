@@ -213,7 +213,7 @@ final class CeremonyAndCocktailTests: XCTestCase {
         let result = TimelineEngine.generate(q, branch: .firstLook)
         XCTAssertEqual(result.at("vendor.band.setup"), "3:00 PM")          // CH − 2 hrs
         XCTAssertEqual(result.at("vendor.setup"), "2:00 PM")               // CH − 3 hrs default
-        XCTAssertEqual(result.at("ceremony.musicians"), "3:45 PM")         // C − 45
+        XCTAssertEqual(result.at("ceremony.musicians"), "3:30 PM")         // guest arrival − 30
         XCTAssertEqual(result.at("vendor.florist.move"), "5:00 PM")        // bouquets moved at CH
         XCTAssertEqual(result.at("reception.roomReveal"), "5:50 PM")       // R − 10
         XCTAssertNil(result.item("vendor.photographer.arrive"))            // not booked
@@ -236,7 +236,7 @@ final class ReceptionTests: XCTestCase {
         XCTAssertEqual(result.at("reception.toast2"), "6:40 PM")
         XCTAssertEqual(result.at("reception.blessing"), "6:45 PM")
         XCTAssertEqual(result.at("reception.salad"), "6:50 PM")
-        XCTAssertEqual(result.at("vendor.meals"), "6:50 PM")
+        XCTAssertEqual(result.at("vendor.meals"), "7:20 PM")              // with the guests' entrée
         XCTAssertEqual(result.at("reception.dinner"), "7:20 PM")
         XCTAssertEqual(result.at("reception.cake"), "7:50 PM")
         XCTAssertEqual(result.at("reception.parentDance1"), "8:00 PM")
@@ -244,7 +244,7 @@ final class ReceptionTests: XCTestCase {
         XCTAssertEqual(result.at("reception.openFloor"), "8:10 PM")
         XCTAssertEqual(result.at("reception.dessert"), "8:25 PM")
         XCTAssertEqual(result.at("reception.bouquetToss"), "8:40 PM")
-        XCTAssertEqual(result.at("reception.secondLook"), "8:55 PM")
+        XCTAssertEqual(result.at("reception.secondLook"), "9:30 PM")      // E − 90
         XCTAssertEqual(result.at("reception.lateNightSnack"), "10:00 PM")  // E − 60
         XCTAssertEqual(result.at("reception.lastDance"), "10:50 PM")
         XCTAssertEqual(result.at("reception.end"), "11:00 PM")
@@ -555,5 +555,42 @@ final class BranchesAndWeekendTests: XCTestCase {
 final class RealWeddingFixtureTests: XCTestCase {
     func testRealWeddings() throws {
         throw XCTSkip("Add the six 2026 weddings' answers + expected key times here once Jamie shares the timelines.")
+    }
+}
+
+final class FeedbackRoundTests: XCTestCase {
+    func testBuffetVendorMealsWhenBuffetOpens() {
+        var q = receptionExample()
+        q.dinnerService = .buffet
+        let result = TimelineEngine.generate(q, branch: .firstLook)
+        XCTAssertEqual(result.at("vendor.meals"), result.at("reception.salad"))
+    }
+
+    func testGroomGetsShortTrackUnlessTheySayYes() {
+        var q = baseQuestionnaire(ceremony: t(17), firstLook: .yes)
+        XCTAssertNil(TimelineEngine.generate(q, branch: .firstLook).item("p2.hmuStart"))
+        q.partners[1].wantsHairMakeup = true
+        XCTAssertNotNil(TimelineEngine.generate(q, branch: .firstLook).item("p2.hmuStart"))
+    }
+
+    func testBrideCanSkipHairAndMakeup() {
+        var q = baseQuestionnaire(ceremony: t(17), firstLook: .yes)
+        q.partners[0].wantsHairMakeup = false
+        q.partners[0].hairCount = 4
+        let result = TimelineEngine.generate(q, branch: .firstLook)
+        XCTAssertNil(result.item("p1.hmuStart"))
+        XCTAssertNotNil(result.item("p1.start"))
+    }
+
+    func testCustomItemsAppearAtTheirTime() {
+        var q = baseQuestionnaire(ceremony: t(17), firstLook: .yes)
+        q.customItems = [CustomTimelineItem(id: "x", title: "Sparkler photos", time: t(21, 15), note: "By the lake")]
+        let result = TimelineEngine.generate(q, branch: .noFirstLook)
+        let item = result.item("custom.x")
+        XCTAssertEqual(item?.time.formatted, "9:15 PM")
+        XCTAssertEqual(item?.label, "Sparkler photos")
+        XCTAssertEqual(item?.detail, "By the lake")
+        XCTAssertEqual(item?.kind, .custom)
+        XCTAssertEqual(result.phase(of: item!), .reception)
     }
 }

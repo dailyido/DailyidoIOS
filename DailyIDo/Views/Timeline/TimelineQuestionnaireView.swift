@@ -338,7 +338,61 @@ struct TimelineQuestionnaireView: View {
             }
 
             QuestionBlock(
-                number: "3.2", title: "Do you know \(name)'s hair and makeup start and end times?",
+                number: "3.2", title: "Is \(name) getting hair or makeup done?",
+                notSureDefault: partner.resolvedRole == .bride ? "yes" : "no",
+                isAnswered: partner.wantsHairMakeup != nil,
+                onNotSure: { store.update { $0.partners[index].wantsHairMakeup = nil } }
+            ) {
+                YesNoChips(selection: store.partnerBinding(index, \.wantsHairMakeup))
+            }
+
+            if partner.resolvedWantsHairMakeup || partner.hasHairAndMakeupTrack {
+                hairMakeupQuestions(index)
+            }
+
+            QuestionBlock(
+                number: "3.6", title: "Should we plan time for lunch while \(name) gets ready?",
+                notSureDefault: "yes", isAnswered: partner.plansLunch != nil,
+                onNotSure: { store.update { $0.partners[index].plansLunch = nil } }
+            ) {
+                YesNoChips(selection: store.partnerBinding(index, \.plansLunch))
+            }
+
+            QuestionBlock(
+                number: "3.7", title: "Are \(name)'s flowers (bouquets, boutonnières) being delivered to them?",
+                notSureDefault: "yes", isAnswered: partner.flowersDelivered != nil,
+                onNotSure: { store.update { $0.partners[index].flowersDelivered = nil } }
+            ) {
+                YesNoChips(selection: store.partnerBinding(index, \.flowersDelivered))
+            }
+
+            QuestionBlock(
+                number: "3.8", title: "How long is the drive from where \(name) is getting ready to the ceremony?",
+                notSureDefault: "\(TimelineDefaults.driveToCeremonyMinutes) min", isAnswered: partner.driveToCeremonyMinutes != nil,
+                onNotSure: { store.update { $0.partners[index].driveToCeremonyMinutes = nil } }
+            ) {
+                ChoiceChip(title: "We're getting ready on site", isSelected: partner.driveToCeremonyMinutes == 0) {
+                    store.update {
+                        $0.partners[index].driveToCeremonyMinutes = $0.partners[index].driveToCeremonyMinutes == 0 ? nil : 0
+                    }
+                }
+                if partner.driveToCeremonyMinutes != 0 {
+                    NumberAnswerField(value: store.partnerBinding(index, \.driveToCeremonyMinutes).asDouble, range: 5...120, step: 5,
+                                      defaultValue: Double(TimelineDefaults.driveToCeremonyMinutes)) { "\(Int($0)) min drive" }
+                }
+            }
+        }
+    }
+
+    /// 3.3–3.5, shown only for a partner getting hair or makeup done.
+    @ViewBuilder
+    private func hairMakeupQuestions(_ index: Int) -> some View {
+        if q.partners.indices.contains(index) {
+            let partner = q.partners[index]
+            let name = partner.displayName
+
+            QuestionBlock(
+                number: "3.3", title: "Do you know \(name)'s hair and makeup start and end times?",
                 hint: "If not, we'll estimate them from how many people are getting ready."
             ) {
                 let knowsTimes = partner.hairMakeupStart != nil || partner.hairMakeupEnd != nil
@@ -375,9 +429,9 @@ struct TimelineQuestionnaireView: View {
 
             if partner.hairMakeupStart == nil && partner.hairMakeupEnd == nil {
                 QuestionBlock(
-                    number: "3.3", title: "How many people, including \(name), are getting hair done? How many are getting makeup?",
-                    hint: "Set both to 0 if \(name) isn't getting hair or makeup done.",
-                    notSureDefault: partner.resolvedRole == .bride ? "just \(name)" : "no hair & makeup",
+                    number: "3.4", title: "How many people, including \(name), are getting hair done? How many are getting makeup?",
+                    hint: "Count everyone getting ready with \(name), like the wedding party or family.",
+                    notSureDefault: "just \(name)",
                     isAnswered: partner.hairCount != nil || partner.makeupCount != nil,
                     onNotSure: { store.update { $0.partners[index].hairCount = nil; $0.partners[index].makeupCount = nil } }
                 ) {
@@ -391,7 +445,7 @@ struct TimelineQuestionnaireView: View {
 
                 if partner.hasHairAndMakeupTrack {
                     QuestionBlock(
-                        number: "3.4", title: "How many hair artists and how many makeup artists are coming?",
+                        number: "3.5", title: "How many hair artists and how many makeup artists are coming?",
                         notSureDefault: "\(TimelineDefaults.hairArtists) of each",
                         isAnswered: partner.hairArtists != nil || partner.makeupArtists != nil,
                         onNotSure: { store.update { $0.partners[index].hairArtists = nil; $0.partners[index].makeupArtists = nil } }
@@ -406,38 +460,6 @@ struct TimelineQuestionnaireView: View {
                             .font(.system(size: 14, weight: .medium))
                             .foregroundColor(TimelineStyle.rose)
                     }
-                }
-            }
-
-            QuestionBlock(
-                number: "3.5", title: "Should we plan time for lunch while \(name) gets ready?",
-                notSureDefault: "yes", isAnswered: partner.plansLunch != nil,
-                onNotSure: { store.update { $0.partners[index].plansLunch = nil } }
-            ) {
-                YesNoChips(selection: store.partnerBinding(index, \.plansLunch))
-            }
-
-            QuestionBlock(
-                number: "3.6", title: "Are \(name)'s flowers (bouquets, boutonnières) being delivered to them?",
-                notSureDefault: "yes", isAnswered: partner.flowersDelivered != nil,
-                onNotSure: { store.update { $0.partners[index].flowersDelivered = nil } }
-            ) {
-                YesNoChips(selection: store.partnerBinding(index, \.flowersDelivered))
-            }
-
-            QuestionBlock(
-                number: "3.7", title: "How long is the drive from where \(name) is getting ready to the ceremony?",
-                notSureDefault: "\(TimelineDefaults.driveToCeremonyMinutes) min", isAnswered: partner.driveToCeremonyMinutes != nil,
-                onNotSure: { store.update { $0.partners[index].driveToCeremonyMinutes = nil } }
-            ) {
-                ChoiceChip(title: "We're getting ready on site", isSelected: partner.driveToCeremonyMinutes == 0) {
-                    store.update {
-                        $0.partners[index].driveToCeremonyMinutes = $0.partners[index].driveToCeremonyMinutes == 0 ? nil : 0
-                    }
-                }
-                if partner.driveToCeremonyMinutes != 0 {
-                    NumberAnswerField(value: store.partnerBinding(index, \.driveToCeremonyMinutes).asDouble, range: 5...120, step: 5,
-                                      defaultValue: Double(TimelineDefaults.driveToCeremonyMinutes)) { "\(Int($0)) min drive" }
                 }
             }
         }

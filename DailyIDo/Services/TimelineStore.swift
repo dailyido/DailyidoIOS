@@ -129,8 +129,12 @@ final class TimelineStore: ObservableObject {
         AnalyticsService.shared.logTimelineFirstLookChosen(branch.rawValue)
     }
 
+    /// Clears answers, edits and custom lines. Vendor contacts aren't part of
+    /// the timeline, so they stay.
     func startOver() {
+        let contacts = questionnaire.vendorContacts
         questionnaire = Self.prefilled()
+        questionnaire.vendorContacts = contacts
         overrides = [:]
         touch()
         regenerate()
@@ -177,6 +181,48 @@ final class TimelineStore: ObservableObject {
         overrides = updated
         touch()
         regenerate()
+    }
+
+    /// Adds a custom line, or replaces the one with the same id.
+    func saveCustomItem(_ item: CustomTimelineItem) {
+        let isNew = !(questionnaire.customItems ?? []).contains { $0.id == item.id }
+        update { q in
+            var items = q.customItems ?? []
+            if let index = items.firstIndex(where: { $0.id == item.id }) {
+                items[index] = item
+            } else {
+                items.append(item)
+            }
+            q.customItems = items
+        }
+        AnalyticsService.shared.logTimelineEdited(action: isNew ? "add_custom" : "edit_custom", itemId: "custom.\(item.id)")
+    }
+
+    func deleteCustomItem(id: String) {
+        update { q in
+            q.customItems?.removeAll { $0.id == id }
+            if q.customItems?.isEmpty == true { q.customItems = nil }
+        }
+        AnalyticsService.shared.logTimelineEdited(action: "delete_custom", itemId: "custom.\(id)")
+    }
+
+    func saveVendorContact(_ contact: VendorContact) {
+        update { q in
+            var contacts = q.vendorContacts ?? []
+            if let index = contacts.firstIndex(where: { $0.id == contact.id }) {
+                contacts[index] = contact
+            } else {
+                contacts.append(contact)
+            }
+            q.vendorContacts = contacts
+        }
+    }
+
+    func deleteVendorContact(id: String) {
+        update { q in
+            q.vendorContacts?.removeAll { $0.id == id }
+            if q.vendorContacts?.isEmpty == true { q.vendorContacts = nil }
+        }
     }
 
     private func editOverride(_ itemId: String, _ change: (inout TimelineOverride) -> Void) {

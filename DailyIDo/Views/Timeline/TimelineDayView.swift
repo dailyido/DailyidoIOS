@@ -17,6 +17,9 @@ struct TimelineDayView: View {
     @State private var showHidden = false
     @State private var showBookACall = false
     @State private var confirmStartOver = false
+    @State private var editingCustom: (item: CustomTimelineItem, isNew: Bool)?
+    @State private var editingContact: (contact: VendorContact, isNew: Bool)?
+    @State private var couplePhoto: UIImage? = OnboardingViewModel.loadCouplePhoto()
 
     private var q: TimelineQuestionnaire { store.questionnaire }
     private var branches: [FirstLookBranch] { q.branches }
@@ -62,9 +65,19 @@ struct TimelineDayView: View {
                     }
                     rainPlan
                     dayTimeline(result)
+                    addItemButton
                     hiddenItems(result)
                     weekend(result)
                 }
+
+                VendorContactsSection(
+                    contacts: q.vendorContacts ?? [],
+                    onAdd: {
+                        HapticManager.shared.buttonTap()
+                        editingContact = (VendorContact(), true)
+                    },
+                    onEdit: { editingContact = ($0, false) }
+                )
 
                 bookACallCard
             }
@@ -74,7 +87,14 @@ struct TimelineDayView: View {
         }
         .background(Color(hex: Constants.Colors.background).ignoresSafeArea())
         .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
+            ToolbarItemGroup(placement: .navigationBarTrailing) {
+                Button(action: startAddingItem) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundColor(TimelineStyle.ink)
+                }
+                .accessibilityLabel("Add a timeline item")
+
                 Menu {
                     Button {
                         onEditAnswers()
@@ -105,6 +125,16 @@ struct TimelineDayView: View {
                 onEditAnswers()
             }
         }
+        .sheet(isPresented: Binding(get: { editingCustom != nil }, set: { if !$0 { editingCustom = nil } })) {
+            if let editingCustom {
+                CustomItemEditor(item: editingCustom.item, isNew: editingCustom.isNew, store: store)
+            }
+        }
+        .sheet(isPresented: Binding(get: { editingContact != nil }, set: { if !$0 { editingContact = nil } })) {
+            if let editingContact {
+                VendorContactEditor(contact: editingContact.contact, isNew: editingContact.isNew, store: store)
+            }
+        }
         .sheet(isPresented: $showReorder) {
             if let result = activeResult {
                 ReorderMomentsView(store: store, sequences: result.sequences)
@@ -125,6 +155,8 @@ struct TimelineDayView: View {
             Text("This clears your questionnaire answers and timeline edits.")
         }
         .onAppear {
+            // The couple photo is set in Settings.
+            couplePhoto = OnboardingViewModel.loadCouplePhoto()
             if let result = activeResult, !result.warnings.isEmpty {
                 AnalyticsService.shared.logTimelineWarningsShown(result.warnings.map(\.kind.rawValue))
             }
@@ -175,11 +207,21 @@ struct TimelineDayView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(coupleNames)
-                .font(TimelineStyle.title(32))
-                .foregroundColor(TimelineStyle.ink)
-                .lineLimit(2)
-                .minimumScaleFactor(0.7)
+            HStack(spacing: 14) {
+                if let couplePhoto {
+                    Image(uiImage: couplePhoto)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: 64, height: 64)
+                        .clipShape(Circle())
+                        .overlay(Circle().stroke(TimelineStyle.accent, lineWidth: 2))
+                }
+                Text(coupleNames)
+                    .font(TimelineStyle.title(32))
+                    .foregroundColor(TimelineStyle.ink)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.7)
+            }
             if let dateLine {
                 Text(dateLine)
                     .font(.system(size: 15, weight: .medium))
@@ -305,7 +347,7 @@ struct TimelineDayView: View {
                         ForEach(items.indices, id: \.self) { index in
                             TimelineRow(item: items[index], isLast: index == items.count - 1) {
                                 HapticManager.shared.buttonTap()
-                                editingItem = items[index]
+                                edit(items[index])
                             }
                         }
                     }
@@ -319,6 +361,30 @@ struct TimelineDayView: View {
                     .overlay(RoundedRectangle(cornerRadius: 18).stroke(TimelineStyle.border, lineWidth: 1))
                 }
             }
+        }
+    }
+
+    private var addItemButton: some View {
+        Button(action: startAddingItem) {
+            Label("Add your own item", systemImage: "plus.circle.fill")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundColor(TimelineStyle.rose)
+        }
+        .buttonStyle(PlainButtonStyle())
+    }
+
+    private func startAddingItem() {
+        HapticManager.shared.buttonTap()
+        editingCustom = (CustomTimelineItem(time: q.ceremonyStart ?? TimeOfDay(hour: 12)), true)
+    }
+
+    /// Custom lines open their own editor; everything else edits its time.
+    private func edit(_ item: TimelineItem) {
+        if item.kind == .custom,
+           let custom = q.customItems?.first(where: { "custom.\($0.id)" == item.id }) {
+            editingCustom = (custom, false)
+        } else {
+            editingItem = item
         }
     }
 
@@ -343,7 +409,7 @@ struct TimelineDayView: View {
                 if showHidden {
                     ForEach(hidden) { item in
                         HStack {
-                            Text(item.label)
+                            Text(item.displayLabel)
                                 .font(.system(size: 15))
                                 .foregroundColor(TimelineStyle.secondary)
                                 .strikethrough()
@@ -462,7 +528,7 @@ struct TimelineRow: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(item.label)
+                        Text(item.displayLabel)
                             .font(.system(size: 15, weight: .medium))
                             .foregroundColor(TimelineStyle.text)
                             .multilineTextAlignment(.leading)
@@ -480,7 +546,6 @@ struct TimelineRow: View {
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    TrackTag(item: item)
                 }
                 .padding(.bottom, isLast ? 6 : 16)
 
@@ -523,20 +588,6 @@ enum TrackPalette {
         case .everyone:
             return (Color(hex: "#FAF8F3"), Color(hex: "#364153"))
         }
-    }
-}
-
-struct TrackTag: View {
-    let item: TimelineItem
-
-    var body: some View {
-        let colors = TrackPalette.colors(for: item.track)
-        Text(item.trackName)
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundColor(colors.foreground)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(Capsule().fill(colors.background))
     }
 }
 
@@ -591,7 +642,7 @@ struct TimelineItemEditor: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(item.label)
+                        Text(item.displayLabel)
                             .font(TimelineStyle.title(28))
                             .foregroundColor(TimelineStyle.ink)
                         if let detail = item.detail {
@@ -599,7 +650,6 @@ struct TimelineItemEditor: View {
                                 .font(.system(size: 14))
                                 .foregroundColor(TimelineStyle.secondary)
                         }
-                        TrackTag(item: item)
                     }
 
                     if item.isEditable {
@@ -843,7 +893,7 @@ struct TimelineCompareView: View {
                             .font(.system(size: 11, weight: .bold, design: .rounded))
                             .foregroundColor(TrackPalette.colors(for: item.track).foreground)
                             .monospacedDigit()
-                        Text(compactLabel(item))
+                        Text(item.displayLabel)
                             .font(.system(size: 12))
                             .foregroundColor(TimelineStyle.text)
                             .fixedSize(horizontal: false, vertical: true)
@@ -855,10 +905,5 @@ struct TimelineCompareView: View {
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: 16).fill(TimelineStyle.card))
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(TimelineStyle.border, lineWidth: 1))
-    }
-
-    private func compactLabel(_ item: TimelineItem) -> String {
-        if case .partner = item.track { return "\(item.trackName): \(item.label)" }
-        return item.label
     }
 }

@@ -100,12 +100,12 @@ struct TimelineIntroView: View {
                     .padding(.top, 12)
 
                 VStack(spacing: 10) {
-                    Text("Your wedding day,\nminute by minute")
+                    Text("Build your wedding\nweekend timeline")
                         .font(TimelineStyle.title(36))
                         .foregroundColor(TimelineStyle.ink)
                         .multilineTextAlignment(.center)
 
-                    Text("Answer a few questions and we'll build your wedding-day timeline the way Jamie & Heather plan their couples' days.")
+                    Text("Answer some simple questions and have your wedding timeline tailored to your big day, with the same expert guidance Jamie and Heather bring to every wedding they plan.")
                         .font(.system(size: 16))
                         .foregroundColor(TimelineStyle.secondary)
                         .multilineTextAlignment(.center)
@@ -127,7 +127,7 @@ struct TimelineIntroView: View {
                     if store.hasStarted && store.questionnaire.isReadyToBuild {
                         SecondaryButton(title: "Build with what I've answered", action: onBuild)
                     }
-                    Text("Only 6 questions are required · about 5–10 minutes")
+                    Text("This will take 5–10 minutes")
                         .font(.system(size: 13))
                         .foregroundColor(TimelineStyle.secondary)
                 }

@@ -81,7 +81,6 @@ struct MainTabView: View {
     @StateObject private var streakService = StreakService.shared
     @State private var showRemotePopup = false
     @State private var currentPopup: RemotePopup?
-    @State private var couplePhoto: UIImage? = OnboardingViewModel.loadCouplePhoto()
     @State private var showTutorial = false
     @State private var showInstagramPopup = false
     @State private var showUpdatePopup = false
@@ -105,10 +104,6 @@ struct MainTabView: View {
                             onRestartTutorial: {
                                 selectedTab = 0
                                 showTutorial = true
-                            },
-                            onSettingsClosed: {
-                                // The couple photo can change in Settings
-                                couplePhoto = OnboardingViewModel.loadCouplePhoto()
                             }
                         )
                     case 2:
@@ -120,7 +115,7 @@ struct MainTabView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                 // Custom Tab Bar
-                CustomTabBar(selectedTab: $selectedTab, couplePhoto: couplePhoto)
+                CustomTabBar(selectedTab: $selectedTab)
             }
             .ignoresSafeArea(.keyboard)
             .onChange(of: selectedTab) { newTab in
@@ -424,10 +419,6 @@ struct MainTabView: View {
 // Custom Tab Bar matching Figma design
 struct CustomTabBar: View {
     @Binding var selectedTab: Int
-    let couplePhoto: UIImage?
-
-    private let profileButtonSize: CGFloat = 52
-    private let accentColor = Color(hex: Constants.Colors.accent)
 
     var body: some View {
         HStack(spacing: 0) {
@@ -442,45 +433,14 @@ struct CustomTabBar: View {
                 selectedTab = 0
             }
 
-            // Center profile button
-            Button(action: {
+            // Tools Tab
+            TabBarButton(
+                icon: "calendar.day.timeline.left",
+                title: "Tools",
+                isSelected: selectedTab == 2
+            ) {
                 HapticManager.shared.buttonTap()
                 selectedTab = 2
-            }) {
-                ZStack {
-                    // Photo or placeholder
-                    if let photo = couplePhoto {
-                        Image(uiImage: photo)
-                            .resizable()
-                            .aspectRatio(contentMode: .fill)
-                            .frame(width: profileButtonSize, height: profileButtonSize)
-                            .clipShape(Circle())
-                            .overlay(
-                                Circle()
-                                    .stroke(
-                                        selectedTab == 2 ? accentColor : Color.clear,
-                                        lineWidth: 2
-                                    )
-                            )
-                    } else {
-                        Circle()
-                            .fill(accentColor.opacity(0.15))
-                            .frame(width: profileButtonSize, height: profileButtonSize)
-                            .overlay(
-                                Image(systemName: "person.fill")
-                                    .font(.system(size: 20))
-                                    .foregroundColor(accentColor)
-                            )
-                            .overlay(
-                                Circle()
-                                    .stroke(
-                                        selectedTab == 2 ? accentColor : Color.clear,
-                                        lineWidth: 2
-                                    )
-                            )
-                    }
-                }
-                .frame(maxWidth: .infinity)
             }
 
             // To-Do Tab

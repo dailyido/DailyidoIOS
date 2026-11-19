@@ -33,7 +33,7 @@ enum TimelineRules {
 
     static let guestArrivalBeforeCeremony = 30
     static let officiantBeforeCeremony = 15
-    static let ceremonyMusiciansBeforeCeremony = 45
+    static let ceremonyMusiciansBeforeGuestArrival = 30
     static let signingBeforeCeremony = 45
     static let signingMinutes = 15
 
@@ -80,7 +80,7 @@ enum TimelineRules {
     static let afterDinnerToastsEarliest = 20   // minutes into dinner
     static let dessertAfterOpenFloor = 15
     static let dancingMomentsAfterOpenFloor = 30
-    static let secondLookSlot = 15
+    static let secondLookBeforeEnd = 90
     static let lateNightSnackBeforeEnd = 60
     static let lastDanceBeforeEnd = 10
 
@@ -218,6 +218,7 @@ private final class TimelineBuilder {
         }
         addReception(end: receptionEnd)
         addEndOfNight(end: receptionEnd)
+        addCustomItems()
         expandSequences()
 
         for id in insertionOrder { _ = time(id) }
@@ -261,7 +262,7 @@ private final class TimelineBuilder {
         }
         if vendors.contains(.ceremonyMusicians) {
             add("ceremony.musicians", "Ceremony musicians arrive", track: .vendor(.ceremonyMusicians),
-                rule: .offset("ceremony.start", -TimelineRules.ceremonyMusiciansBeforeCeremony), kind: .vendor)
+                rule: .offset("ceremony.guestArrival", -TimelineRules.ceremonyMusiciansBeforeGuestArrival), kind: .vendor)
         }
         if traditions.contains(.signing) {
             add("ceremony.signing", "Ketubah / license signing", track: .couple,
@@ -643,18 +644,15 @@ private final class TimelineBuilder {
                 start: .offset(firstMealId, TimelineRules.duringDinnerToastsAfterFirstCourse), items: toasts))
         }
 
-        add("vendor.meals", "Vendor meals served", track: .vendor(.other), rule: .offset(firstMealId, 0), kind: .vendor)
+        // Vendors eat when guests get their entrée (or when the buffet opens).
+        add("vendor.meals", "Vendor meals served", track: .vendor(.other), rule: .offset(mealEndId, 0), kind: .vendor)
         add("reception.dessert", "Dessert served", track: .everyone,
             rule: .offset("reception.openFloor", TimelineRules.dessertAfterOpenFloor), kind: .derived)
 
-        var dancing: [Item] = DancingMoment.allCases
+        let dancing: [Item] = DancingMoment.allCases
             .filter { (q.dancingMoments ?? []).contains($0) }
             .map { Item(id: "reception.\($0.rawValue)", label: $0.label, track: .everyone,
                         slot: TimelineRules.dancingMomentSlot($0), isFixed: false) }
-        if q.secondLook ?? TimelineDefaults.secondLook {
-            dancing.append(Item(id: "reception.secondLook", label: "Couple changes into second look", track: .couple,
-                                slot: TimelineRules.secondLookSlot, isFixed: false))
-        }
         if !dancing.isEmpty {
             sequences.append(SequenceSpec(
                 id: "seq.dancing", title: "Dancing moments",
@@ -687,6 +685,10 @@ private final class TimelineBuilder {
     private func addEndOfNight(end: TimeOfDay) {
         add("reception.end", "Reception ends", track: .everyone, rule: .fixed(end), kind: .anchor, editable: false)
 
+        if q.secondLook ?? TimelineDefaults.secondLook {
+            add("reception.secondLook", "Couple changes into second look", track: .couple,
+                rule: .offset("reception.end", -TimelineRules.secondLookBeforeEnd), kind: .derived)
+        }
         if q.lateNightSnack ?? TimelineDefaults.lateNightSnack {
             add("reception.lateNightSnack", "Late-night snack", track: .everyone,
                 rule: .offset("reception.end", -TimelineRules.lateNightSnackBeforeEnd), kind: .derived)
@@ -725,6 +727,20 @@ private final class TimelineBuilder {
                 add("after.end", "After party ends", track: .everyone, rule: .fixed(afterEnd),
                     kind: .anchor, phase: .afterReception)
             }
+        }
+    }
+
+    // MARK: Custom lines
+
+    /// Lines the couple added themselves. They're edited directly (not through
+    /// overrides), so they aren't marked editable here.
+    private func addCustomItems() {
+        for item in q.customItems ?? [] {
+            let title = item.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            let note = item.note?.trimmingCharacters(in: .whitespacesAndNewlines)
+            add("custom.\(item.id)", title.isEmpty ? "Custom item" : title,
+                detail: (note?.isEmpty == false) ? note : nil, track: .couple,
+                rule: .fixed(item.time), kind: .custom, editable: false)
         }
     }
 

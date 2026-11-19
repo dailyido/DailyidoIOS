@@ -434,6 +434,7 @@ struct TimelinePartner: Codable, Equatable, Identifiable {
 
     // 3. Getting ready
     var gettingReadyLocation: String?
+    var wantsHairMakeup: Bool?        // nil = decide from role (brides yes, others no)
     var hairMakeupStart: TimeOfDay?
     var hairMakeupEnd: TimeOfDay?
     var hairCount: Int?
@@ -458,17 +459,23 @@ struct TimelinePartner: Codable, Equatable, Identifiable {
 
     var resolvedRole: PartnerRole { role ?? TimelineDefaults.partnerRole }
 
+    /// Whether to ask this partner's hair & makeup questions: their own answer,
+    /// otherwise yes for a bride and no for anyone else.
+    var resolvedWantsHairMakeup: Bool { wantsHairMakeup ?? (resolvedRole == .bride) }
+
     /// A partner gets the full hair & makeup track (HMU, dress on,
-    /// getting-ready photos) if they gave HMU times or anyone is getting hair or
-    /// makeup done with them. A bride who skipped the counts gets the full track
-    /// for just herself. Everyone else gets the shorter "start getting ready"
-    /// track (the team sheet's groom & groomsmen lines).
+    /// getting-ready photos) if they said they're getting hair or makeup done,
+    /// gave HMU times, or anyone is getting hair or makeup done with them. A
+    /// bride who skipped the counts gets the full track for just herself.
+    /// Everyone else gets the shorter "start getting ready" track (the team
+    /// sheet's groom & groomsmen lines).
     var hasHairAndMakeupTrack: Bool {
+        if let wantsHairMakeup, !wantsHairMakeup { return false }
         if hairMakeupStart != nil || hairMakeupEnd != nil { return true }
         if hairCount != nil || makeupCount != nil {
             return (hairCount ?? 0) > 0 || (makeupCount ?? 0) > 0
         }
-        return resolvedRole == .bride
+        return resolvedWantsHairMakeup
     }
 }
 
@@ -478,6 +485,54 @@ struct WeekendEventInput: Codable, Equatable, Identifiable {
     var date: String?          // "yyyy-MM-dd"
     var time: TimeOfDay?
     var place: String?
+}
+
+/// A line the couple added to their wedding day themselves.
+struct CustomTimelineItem: Codable, Equatable, Identifiable {
+    var id: String = UUID().uuidString
+    var title: String = ""
+    var time: TimeOfDay
+    var note: String?
+}
+
+/// The kinds of vendor a couple can save contact details for. Broader than
+/// `TimelineVendor`, which only lists vendors that change the timing.
+enum VendorCategory: String, Codable, CaseIterable {
+    case venue, planner, photographer, videographer, caterer, bakery, hair, makeup, florist
+    case officiant, ceremonyMusicians, band, dj, transportation, rentals, photoBooth, other
+
+    var label: String {
+        switch self {
+        case .venue: return "Venue"
+        case .planner: return "Planner / coordinator"
+        case .photographer: return "Photographer"
+        case .videographer: return "Videographer"
+        case .caterer: return "Caterer"
+        case .bakery: return "Cake / bakery"
+        case .hair: return "Hair"
+        case .makeup: return "Makeup"
+        case .florist: return "Florist"
+        case .officiant: return "Officiant"
+        case .ceremonyMusicians: return "Ceremony musicians"
+        case .band: return "Band"
+        case .dj: return "DJ"
+        case .transportation: return "Transportation"
+        case .rentals: return "Rentals / tent"
+        case .photoBooth: return "Photo booth"
+        case .other: return "Other"
+        }
+    }
+}
+
+/// Contact details for one of the couple's vendors.
+struct VendorContact: Codable, Equatable, Identifiable {
+    var id: String = UUID().uuidString
+    var category: VendorCategory = .other
+    var businessName: String = ""
+    var contactName: String?
+    var phone: String?
+    var email: String?
+    var notes: String?
 }
 
 /// Every answer from the couple questionnaire. `nil` means unanswered or
@@ -558,6 +613,10 @@ struct TimelineQuestionnaire: Codable, Equatable {
     var brunchTime: TimeOfDay?                  // 9.4
     var brunchPlace: String?                    // 9.4
 
+    // Added on the timeline itself, after it's built
+    var customItems: [CustomTimelineItem]?
+    var vendorContacts: [VendorContact]?
+
     /// Set when the couple taps "Build my timeline" the first time.
     var completedAt: Date?
 
@@ -632,7 +691,7 @@ enum TimelinePhase: Int, CaseIterable, Comparable {
     static func < (lhs: TimelinePhase, rhs: TimelinePhase) -> Bool { lhs.rawValue < rhs.rawValue }
 }
 
-/// Who a line is for. Drives the colored tag on each row.
+/// Who a line is for. Drives the colored dot on each row.
 enum TimelineTrack: Hashable {
     case everyone
     case couple
@@ -648,6 +707,7 @@ enum TimelineItemKind: Hashable {
     case sequenced    // reception moments the couple can reorder
     case lookup       // sunset / golden hour
     case vendor       // contract hours or setup needs
+    case custom       // added by the couple
 }
 
 struct TimelineItem: Identifiable, Hashable {

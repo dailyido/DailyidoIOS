@@ -19,6 +19,7 @@
 		0BE0DB7F2F08724900E9A51F /* Solar in Frameworks */ = {isa = PBXBuildFile; productRef = G100000004 /* Solar */; };
 		0BE0DB812F0C179400E9A51F /* CormorantGaramond-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 0BE0DB802F0C179400E9A51F /* CormorantGaramond-Regular.ttf */; };
 		0BE0DB832F0C1E9D00E9A51F /* CormorantGaramond-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 0BE0DB822F0C1E9D00E9A51F /* CormorantGaramond-Bold.ttf */; };
+		387AFE620037E217F0BC1D27 /* TimelineAdditionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28C042BCDAD1BAF50C5E26A0 /* TimelineAdditionsView.swift */; };
 		3CB56BB60F755C28E604E14E /* RemindersService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A5FA260592CFAC46C52E3B3 /* RemindersService.swift */; };
 		45416CF20B9C9D49C08E09D8 /* TimelineQuestionnaireView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE504A2FF39A58EEA1FA594F /* TimelineQuestionnaireView.swift */; };
 		49355FA825BDAF41A85C1C0B /* CachedAsyncImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F853AD733C6904D4BC205D8 /* CachedAsyncImage.swift */; };
@@ -103,6 +104,7 @@
 		15EBA746B08E56C5AD3F4F01 /* InstagramSharingService.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = InstagramSharingService.swift; sourceTree = "<group>"; };
 		1E4CAC269BF1C2E3D3ECB36F /* HeartFavoriteAnimation.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HeartFavoriteAnimation.swift; sourceTree = "<group>"; };
 		27F65EDD98586917BCF7ED64 /* FavoritesGridView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FavoritesGridView.swift; sourceTree = "<group>"; };
+		28C042BCDAD1BAF50C5E26A0 /* TimelineAdditionsView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TimelineAdditionsView.swift; sourceTree = "<group>"; };
 		3086DA4D425A2489A41FE768 /* TutorialView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TutorialView.swift; sourceTree = "<group>"; };
 		4F853AD733C6904D4BC205D8 /* CachedAsyncImage.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CachedAsyncImage.swift; sourceTree = "<group>"; };
 		58D7EF26D7B075E2B83861B5 /* TimelineBuilderView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TimelineBuilderView.swift; sourceTree = "<group>"; };
@@ -196,6 +198,7 @@
 				5CD1951E5313243C4A4E32D8 /* TimelineDayView.swift */,
 				BB3806468DC0D8D977801846 /* TimelineFormComponents.swift */,
 				BE504A2FF39A58EEA1FA594F /* TimelineQuestionnaireView.swift */,
+				28C042BCDAD1BAF50C5E26A0 /* TimelineAdditionsView.swift */,
 			);
 			name = Timeline;
 			path = Timeline;
@@ -573,6 +576,7 @@
 				4A8C816591EB40F240955790 /* TimelineDayView.swift in Sources */,
 				69BADDD506B90C2357A693E8 /* TimelineFormComponents.swift in Sources */,
 				45416CF20B9C9D49C08E09D8 /* TimelineQuestionnaireView.swift in Sources */,
+				387AFE620037E217F0BC1D27 /* TimelineAdditionsView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
