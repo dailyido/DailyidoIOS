@@ -40,6 +40,8 @@ struct TimelineDayView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
+                draftIntro
+
                 header
 
                 if branches.count > 1 {
@@ -130,6 +132,27 @@ struct TimelineDayView: View {
     }
 
     // MARK: - Header
+
+    private var draftIntro: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 18))
+                .foregroundColor(Color(hex: Constants.Colors.goldMid))
+                .padding(.top, 2)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Tada! Here is your draft timeline!")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(TimelineStyle.text)
+                Text("Review this in detail, edit as needed, email a copy or add to your Google Drive. We recommend you review this with your planner, photographer, venue, etc. as every wedding is different!")
+                    .font(.system(size: 14))
+                    .foregroundColor(TimelineStyle.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 14).fill(TimelineStyle.cream))
+    }
 
     private var coupleNames: String {
         q.partners.map(\.displayName).joined(separator: " & ")
