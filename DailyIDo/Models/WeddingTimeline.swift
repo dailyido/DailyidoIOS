@@ -499,7 +499,8 @@ struct CustomTimelineItem: Codable, Equatable, Identifiable {
 /// `TimelineVendor`, which only lists vendors that change the timing.
 enum VendorCategory: String, Codable, CaseIterable {
     case venue, planner, photographer, videographer, caterer, bakery, hair, makeup, florist
-    case officiant, ceremonyMusicians, band, dj, transportation, rentals, photoBooth, other
+    case officiant, ceremonyMusicians, band, dj, transportation, rentals, photoBooth
+    case attire, stationery, other
 
     var label: String {
         switch self {
@@ -519,6 +520,8 @@ enum VendorCategory: String, Codable, CaseIterable {
         case .transportation: return "Transportation"
         case .rentals: return "Rentals / tent"
         case .photoBooth: return "Photo booth"
+        case .attire: return "Attire & rings"
+        case .stationery: return "Stationery"
         case .other: return "Other"
         }
     }
@@ -533,6 +536,11 @@ struct VendorContact: Codable, Equatable, Identifiable {
     var phone: String?
     var email: String?
     var notes: String?
+
+    /// True once anything beyond the name has been filled in.
+    var hasDetails: Bool {
+        [contactName, phone, email, notes].contains { $0?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false }
+    }
 }
 
 /// Every answer from the couple questionnaire. `nil` means unanswered or
@@ -615,7 +623,12 @@ struct TimelineQuestionnaire: Codable, Equatable {
 
     // Added on the timeline itself, after it's built
     var customItems: [CustomTimelineItem]?
+    /// Shared by the timeline and the Budget Tracker.
     var vendorContacts: [VendorContact]?
+
+    /// The Budget Tracker. Not a questionnaire answer; it lives here so it syncs
+    /// with the vendor contacts it links to.
+    var budget: WeddingBudget?
 
     /// Set when the couple taps "Build my timeline" the first time.
     var completedAt: Date?

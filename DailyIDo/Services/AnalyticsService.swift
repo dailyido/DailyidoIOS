@@ -56,6 +56,7 @@ enum AnalyticsEvent: String {
     case timelineEdited = "timeline_edited"
     case timelineFirstLookChosen = "timeline_first_look_chosen"
     case timelineWarningsShown = "timeline_warnings_shown"
+    case budgetEdited = "budget_edited"
 
     // Retention
     case day1Return = "day_1_return"
@@ -366,6 +367,10 @@ final class AnalyticsService {
 
     func logTimelineWarningsShown(_ kinds: [String]) {
         log(.timelineWarningsShown, data: ["warnings": kinds])
+    }
+
+    func logBudgetEdited(action: String, lineId: String) {
+        log(.budgetEdited, data: ["action": action, "line_id": lineId])
     }
 
     // MARK: - Retention Tracking

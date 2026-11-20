@@ -2,9 +2,10 @@ import Foundation
 import SwiftUI
 import CoreLocation
 
-/// Owns the couple's Timeline Builder answers and edits, keeps the generated
-/// timelines up to date, and persists everything locally (source of truth for
-/// the session) and to the `wedding_timelines` Supabase table.
+/// Owns the couple's Timeline Builder answers and edits, their vendor contacts
+/// and their Budget Tracker, keeps the generated timelines up to date, and
+/// persists everything locally (source of truth for the session) and to the
+/// `wedding_timelines` Supabase table.
 @MainActor
 final class TimelineStore: ObservableObject {
     static let shared = TimelineStore()
@@ -23,11 +24,14 @@ final class TimelineStore: ObservableObject {
     private init() {}
 
     /// True once the couple has answered anything beyond what onboarding
-    /// prefilled. (The cached venue time zone doesn't count as an answer.)
+    /// prefilled. (The cached venue time zone, vendor contacts and budget
+    /// aren't answers.)
     var hasStarted: Bool {
         if questionnaire.completedAt != nil { return true }
         var answers = questionnaire
         answers.ceremonyTimeZoneId = nil
+        answers.vendorContacts = nil
+        answers.budget = nil
         return answers != Self.prefilled()
     }
     var isBuilt: Bool { questionnaire.completedAt != nil }
@@ -129,12 +133,14 @@ final class TimelineStore: ObservableObject {
         AnalyticsService.shared.logTimelineFirstLookChosen(branch.rawValue)
     }
 
-    /// Clears answers, edits and custom lines. Vendor contacts aren't part of
-    /// the timeline, so they stay.
+    /// Clears answers, edits and custom lines. Vendor contacts and the budget
+    /// aren't part of the timeline, so they stay.
     func startOver() {
         let contacts = questionnaire.vendorContacts
+        let budget = questionnaire.budget
         questionnaire = Self.prefilled()
         questionnaire.vendorContacts = contacts
+        questionnaire.budget = budget
         overrides = [:]
         touch()
         regenerate()
@@ -218,11 +224,96 @@ final class TimelineStore: ObservableObject {
         }
     }
 
+    /// Also takes the vendor off any budget line it was linked to.
     func deleteVendorContact(id: String) {
         update { q in
             q.vendorContacts?.removeAll { $0.id == id }
             if q.vendorContacts?.isEmpty == true { q.vendorContacts = nil }
+            q.budget?.unlinkVendor(id: id)
         }
+    }
+
+    // MARK: - Budget
+
+    func setBudgetTotal(_ total: Double?) {
+        update { q in
+            var budget = q.budget ?? WeddingBudget()
+            budget.total = total
+            q.budget = budget
+        }
+        AnalyticsService.shared.logBudgetEdited(action: "total", lineId: "total")
+    }
+
+    func setBudgetSetup(_ setup: BudgetVenueSetup) {
+        update { q in
+            var budget = q.budget ?? WeddingBudget()
+            budget.setup = setup
+            q.budget = budget
+        }
+        AnalyticsService.shared.logBudgetEdited(action: "setup", lineId: setup.rawValue)
+    }
+
+    /// Saves a suggested section (`category` set) or one of the couple's own
+    /// lines. A named vendor is added to (or renamed in) the vendor contacts,
+    /// so the timeline's vendor list stays in step.
+    func saveBudgetLine(_ line: BudgetLine, category: BudgetCategory?) {
+        let isNew = category == nil && !(questionnaire.budget?.customLines ?? []).contains { $0.id == line.id }
+        update { q in
+            var line = line
+            line.title = line.title?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let vendor = line.vendorName?.trimmingCharacters(in: .whitespacesAndNewlines)
+            line.vendorName = (vendor?.isEmpty == false) ? vendor : nil
+
+            if let name = line.vendorName {
+                var contacts = q.vendorContacts ?? []
+                let linked = line.vendorContactId.flatMap { id in contacts.firstIndex { $0.id == id } }
+                if let index = linked, contacts[index].businessName == name || !contacts[index].hasDetails {
+                    // Same vendor, or a bare name fix: rename in place.
+                    contacts[index].businessName = name
+                } else {
+                    // A different vendor: don't carry the old one's phone or email over.
+                    let contact = VendorContact(category: category?.vendorCategory ?? .other, businessName: name)
+                    contacts.append(contact)
+                    line.vendorContactId = contact.id
+                }
+                q.vendorContacts = contacts
+            } else {
+                line.vendorContactId = nil
+            }
+
+            var budget = q.budget ?? WeddingBudget()
+            if let category {
+                var entries = budget.entries ?? [:]
+                entries[category.id] = line.isEmpty ? nil : line
+                budget.entries = entries.isEmpty ? nil : entries
+            } else {
+                var lines = budget.customLines ?? []
+                if let index = lines.firstIndex(where: { $0.id == line.id }) {
+                    lines[index] = line
+                } else {
+                    lines.append(line)
+                }
+                budget.customLines = lines
+            }
+            q.budget = budget
+        }
+        let action = category != nil ? "section" : (isNew ? "add_custom" : "edit_custom")
+        AnalyticsService.shared.logBudgetEdited(action: action, lineId: category?.id ?? "custom")
+    }
+
+    /// Removes one of the couple's own lines. Its vendor stays in the contacts.
+    func deleteBudgetLine(id: String) {
+        update { q in
+            q.budget?.customLines?.removeAll { $0.id == id }
+            if q.budget?.customLines?.isEmpty == true { q.budget?.customLines = nil }
+        }
+        AnalyticsService.shared.logBudgetEdited(action: "delete_custom", lineId: "custom")
+    }
+
+    /// Clears the budget. Vendor contacts it created stay.
+    func resetBudget() {
+        update { $0.budget = nil }
+        AnalyticsService.shared.logBudgetEdited(action: "reset", lineId: "all")
     }
 
     private func editOverride(_ itemId: String, _ change: (inout TimelineOverride) -> Void) {
