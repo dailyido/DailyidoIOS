@@ -28,10 +28,14 @@ struct BudgetCategory: Identifiable, Equatable {
     /// Suggested share of the total budget, in percent.
     let percent: Double
     let tip: String
-    /// The kind of vendor contact created when the couple names this section's vendor.
-    let vendorCategory: VendorCategory
+    /// The kinds of vendor that belong in this section, most likely first. A
+    /// vendor the couple names here is saved as a contact of the type they
+    /// tag it with (the first type if there's only one).
+    let vendorTypes: [VendorCategory]
     /// Shown only for this venue setup. Nil shows for both.
     var setup: BudgetVenueSetup? = nil
+
+    var defaultVendorType: VendorCategory { vendorTypes.first ?? .other }
 
     static func active(for setup: BudgetVenueSetup) -> [BudgetCategory] {
         all.filter { $0.setup == nil || $0.setup == setup }
@@ -41,72 +45,86 @@ struct BudgetCategory: Identifiable, Equatable {
         all.first { $0.id == id }
     }
 
+    /// The section a vendor of this type lands in for the current setup, so a
+    /// vendor added on the timeline shows up in the budget. Nil for types that
+    /// don't belong to a suggested section (photo booth, other).
+    static func sectionId(for type: VendorCategory, setup: BudgetVenueSetup) -> String? {
+        active(for: setup).first { $0.vendorTypes.contains(type) }?.id
+    }
+
     static let all: [BudgetCategory] = [
         BudgetCategory(
             id: "venue-food-combined", label: "Venue, Food & Beverage", percent: 50,
             tip: "The single largest line item. Venue rental, catering, bar service, and cake are often quoted together. Ask venues for all-inclusive packages to simplify comparison.",
-            vendorCategory: .venue, setup: .venue),
+            vendorTypes: [.venue, .caterer, .bakery], setup: .venue),
         BudgetCategory(
             id: "catering-bar", label: "Catering & Beverage", percent: 25,
             tip: "Per-head catering costs vary widely by region ($85–$250+). Open bar adds $45–$100/person. Ask about minimums and service charges, which can add 22–25%.",
-            vendorCategory: .caterer, setup: .tent),
+            vendorTypes: [.caterer, .bakery], setup: .tent),
         BudgetCategory(
             id: "rentals", label: "Rentals", percent: 15,
             tip: "Covers tables, chairs, linens, china, glassware, and any specialty furniture or lounge pieces. Rental costs add up quickly for tented weddings where nothing is provided by the venue.",
-            vendorCategory: .rentals, setup: .tent),
+            vendorTypes: [.rentals], setup: .tent),
         BudgetCategory(
             id: "venue", label: "Venue", percent: 10,
             tip: "Venue rental ranges from $2k (restaurant buyout) to $20k+ (estate). Off-peak dates (Friday, Sunday, January–March) can cut venue cost by 20–40%.",
-            vendorCategory: .venue, setup: .tent),
+            vendorTypes: [.venue], setup: .tent),
         BudgetCategory(
             id: "floral-decor", label: "Floral Design & Decor", percent: 12,
             tip: "Greenery-forward arrangements and dried florals can reduce this significantly. Ceremony arch, centerpieces, and personal flowers (bouquet, bouts) are the big-ticket items.",
-            vendorCategory: .florist),
+            vendorTypes: [.florist]),
         BudgetCategory(
             id: "music", label: "Music", percent: 9,
             tip: "A live band typically costs $5k–$15k; a DJ runs $1.5k–$4k. The 9% default assumes a live band — adjust down to ~2% if you're going the DJ route.",
-            vendorCategory: .band),
+            vendorTypes: [.band, .dj, .ceremonyMusicians]),
         BudgetCategory(
             id: "photo-video", label: "Photographer & Videographer", percent: 8,
             tip: "Photos and video are among the few things you keep forever. A photographer-only package runs $3k–$7k; adding videography adds $2k–$5k. Book 12–18 months out.",
-            vendorCategory: .photographer),
+            vendorTypes: [.photographer, .videographer]),
         BudgetCategory(
             id: "attire", label: "Attire, Rings & Beauty", percent: 8,
             tip: "Includes wedding dress, alterations, suit/tux rental or purchase, rings, hair, and makeup. Sample sales and trunk shows can yield 30–50% off bridal gowns.",
-            vendorCategory: .attire),
+            vendorTypes: [.attire, .rings, .hair, .makeup]),
         BudgetCategory(
             id: "planner", label: "Wedding Planner", percent: 8,
             tip: "A full-service planner (8–12% of total budget) vs. a day-of coordinator ($1k–$3k flat). A good planner often saves their own fee through vendor relationships.",
-            vendorCategory: .planner),
+            vendorTypes: [.planner]),
         BudgetCategory(
             id: "transportation", label: "Transportation", percent: 2,
             tip: "Covers getting-ready vehicles, ceremony-to-reception shuttle, and the couple's getaway car. Vintage cars and trolleys are popular splurges in this category. This could cost more depending on your guest count and if you choose to offer transportation for your guests.",
-            vendorCategory: .transportation),
+            vendorTypes: [.transportation]),
         BudgetCategory(
             id: "stationery", label: "Stationery", percent: 2,
             tip: "Save-the-dates, invitations, menus, programs, and signage. Digital save-the-dates and a rented chalkboard for day-of signage can significantly reduce this.",
-            vendorCategory: .stationery),
+            vendorTypes: [.stationery]),
         BudgetCategory(
             id: "officiant", label: "Officiant", percent: 1,
             tip: "A professional officiant costs $300–$800. Having a close friend get ordained through the Universal Life Church is free (just check your state's legal requirements first).",
-            vendorCategory: .officiant),
+            vendorTypes: [.officiant]),
     ]
 }
 
-/// What the couple entered for a suggested section, or a line they added.
+/// One vendor (or cost) in a suggested section, or a line the couple added.
 struct BudgetLine: Codable, Equatable, Identifiable {
     var id: String = UUID().uuidString
-    /// Only for lines the couple added; suggested sections use their label.
+    /// Only for lines the couple added; section lines go by their vendor.
     var title: String?
-    /// Amount booked.
     var amount: Double?
     var vendorName: String?
     /// The matching entry in `TimelineQuestionnaire.vendorContacts`.
     var vendorContactId: String?
+    /// What kind of vendor this is, for sections that hold more than one kind
+    /// (photographer or videographer, band or DJ).
+    var vendorType: VendorCategory?
+    /// The couple checked "Booked" (contract signed or deposit paid).
+    var isBooked: Bool?
     var note: String?
 
+    var booked: Bool { isBooked == true }
+
     var isEmpty: Bool {
-        amount == nil && vendorName == nil && vendorContactId == nil && note == nil
+        amount == nil && vendorName == nil && vendorContactId == nil && note == nil && !booked
+            && (title ?? "").isEmpty
     }
 }
 
@@ -123,18 +141,31 @@ enum BudgetStatus: Equatable {
     }
 }
 
-struct WeddingBudget: Codable, Equatable {
+struct WeddingBudget: Equatable {
     var total: Double?
     var setup: BudgetVenueSetup?
-    /// The couple's entries for suggested sections, keyed by `BudgetCategory.id`.
-    var entries: [String: BudgetLine]?
+    /// The vendors in each suggested section, keyed by `BudgetCategory.id`.
+    var sections: [String: [BudgetLine]]?
+    /// Lines the couple added that aren't part of a suggested section.
     var customLines: [BudgetLine]?
+
+    init(total: Double? = nil, setup: BudgetVenueSetup? = nil,
+         sections: [String: [BudgetLine]]? = nil, customLines: [BudgetLine]? = nil) {
+        self.total = total
+        self.setup = setup
+        self.sections = sections
+        self.customLines = customLines
+    }
 
     var resolvedSetup: BudgetVenueSetup { setup ?? .venue }
     var activeCategories: [BudgetCategory] { BudgetCategory.active(for: resolvedSetup) }
 
-    func entry(for category: BudgetCategory) -> BudgetLine {
-        entries?[category.id] ?? BudgetLine(id: category.id)
+    func lines(in category: BudgetCategory) -> [BudgetLine] {
+        sections?[category.id] ?? []
+    }
+
+    func amount(in category: BudgetCategory) -> Double {
+        lines(in: category).reduce(0) { $0 + ($1.amount ?? 0) }
     }
 
     /// Nil until the couple sets a total.
@@ -143,50 +174,138 @@ struct WeddingBudget: Codable, Equatable {
         return total * category.percent / 100
     }
 
-    /// Booked across the sections for the current venue setup plus the couple's own lines.
-    /// Sections hidden by the other setup don't count.
-    var totalBooked: Double {
-        let sections = activeCategories.reduce(0) { $0 + (entry(for: $1).amount ?? 0) }
-        let custom = (customLines ?? []).reduce(0) { $0 + ($1.amount ?? 0) }
-        return sections + custom
+    /// Lines that count toward the total: the current setup's sections plus the
+    /// couple's own lines. Sections hidden by the other setup don't count.
+    private var countedLines: [BudgetLine] {
+        activeCategories.flatMap { lines(in: $0) } + (customLines ?? [])
     }
+
+    /// Everything with an amount, booked or not.
+    var totalPlanned: Double { countedLines.reduce(0) { $0 + ($1.amount ?? 0) } }
+
+    /// Only lines the couple marked booked.
+    var totalBooked: Double { countedLines.filter(\.booked).reduce(0) { $0 + ($1.amount ?? 0) } }
 
     /// Negative when over budget. Nil until the couple sets a total.
     var remaining: Double? {
         guard let total, total > 0 else { return nil }
-        return total - totalBooked
+        return total - totalPlanned
     }
 
     var isOverBudget: Bool { (remaining ?? 0) < 0 }
 
-    /// Same rules as the website: under the suggestion is "in progress", at it is
-    /// "booked", past it is "over budget".
+    /// Over the suggestion is "over budget" whatever else is true. Otherwise a
+    /// section is "booked" only once every vendor in it is checked booked, and
+    /// "in progress" as soon as anything is entered.
     func status(for category: BudgetCategory) -> BudgetStatus {
-        let actual = entry(for: category).amount ?? 0
-        guard actual > 0 else { return .notStarted }
-        guard let suggested = suggested(for: category) else { return .booked }
-        if actual > suggested { return .over }
-        return actual < suggested ? .inProgress : .booked
+        let entered = lines(in: category).filter { !$0.isEmpty }
+        guard !entered.isEmpty else { return .notStarted }
+        if let suggested = suggested(for: category), amount(in: category) > suggested { return .over }
+        return entered.allSatisfy(\.booked) ? .booked : .inProgress
+    }
+
+    /// Which section a line lives in: a section id, `.some(nil)` for the
+    /// couple's own lines, or nil if it isn't saved yet.
+    func sectionId(ofLine id: String) -> String?? {
+        if let match = sections?.first(where: { $0.value.contains { $0.id == id } }) { return .some(match.key) }
+        if customLines?.contains(where: { $0.id == id }) == true { return .some(nil) }
+        return nil
+    }
+
+    func containsVendor(id: String) -> Bool {
+        let sectionLines = (sections ?? [:]).values.flatMap { $0 }
+        return (sectionLines + (customLines ?? [])).contains { $0.vendorContactId == id }
     }
 }
 
 extension WeddingBudget {
-    /// Clears a deleted vendor contact from every line that named it.
+    /// Saves a line into a section (or the couple's own lines when nil). An
+    /// edit keeps its place; a line moved to another section goes to the end.
+    /// Empty lines are dropped.
+    mutating func save(_ line: BudgetLine, in sectionId: String?) {
+        let current = self.sectionId(ofLine: line.id)
+        if let current, current == sectionId {
+            if let sectionId, let index = sections?[sectionId]?.firstIndex(where: { $0.id == line.id }) {
+                sections?[sectionId]?[index] = line
+            } else if sectionId == nil, let index = customLines?.firstIndex(where: { $0.id == line.id }) {
+                customLines?[index] = line
+            }
+        } else {
+            removeLine(id: line.id)
+            if let sectionId {
+                var all = sections ?? [:]
+                all[sectionId, default: []].append(line)
+                sections = all
+            } else {
+                customLines = (customLines ?? []) + [line]
+            }
+        }
+        if line.isEmpty { removeLine(id: line.id) }
+        tidy()
+    }
+
+    mutating func removeLine(id: String) {
+        if var all = sections {
+            for key in all.keys { all[key]?.removeAll { $0.id == id } }
+            sections = all
+        }
+        customLines?.removeAll { $0.id == id }
+        tidy()
+    }
+
+    /// For a deleted vendor contact: lines that were only that vendor go away;
+    /// lines with an amount, note or booked check keep those and lose the name.
     mutating func unlinkVendor(id: String) {
-        func unlink(_ line: inout BudgetLine) {
-            guard line.vendorContactId == id else { return }
-            line.vendorContactId = nil
-            line.vendorName = nil
+        func unlink(_ lines: [BudgetLine]) -> [BudgetLine] {
+            lines.compactMap { line in
+                guard line.vendorContactId == id else { return line }
+                var line = line
+                line.vendorContactId = nil
+                line.vendorName = nil
+                return line.isEmpty ? nil : line
+            }
         }
-        if var entries {
-            for key in entries.keys { unlink(&entries[key]!) }
-            self.entries = entries.filter { !$0.value.isEmpty }
-            if self.entries?.isEmpty == true { self.entries = nil }
+        sections = sections?.mapValues(unlink)
+        customLines = customLines.map(unlink)
+        tidy()
+    }
+
+    private mutating func tidy() {
+        sections = sections?.filter { !$0.value.isEmpty }
+        if sections?.isEmpty == true { sections = nil }
+        if customLines?.isEmpty == true { customLines = nil }
+    }
+}
+
+// MARK: - Saved format
+
+extension WeddingBudget: Codable {
+    private enum CodingKeys: String, CodingKey {
+        case total, setup, sections, customLines
+        /// Builds before 1.5 (8) kept one line per section.
+        case entries
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        total = try container.decodeIfPresent(Double.self, forKey: .total)
+        setup = try container.decodeIfPresent(BudgetVenueSetup.self, forKey: .setup)
+        customLines = try container.decodeIfPresent([BudgetLine].self, forKey: .customLines)
+        var sections = try container.decodeIfPresent([String: [BudgetLine]].self, forKey: .sections) ?? [:]
+        if let entries = try container.decodeIfPresent([String: BudgetLine].self, forKey: .entries) {
+            for (key, line) in entries where sections[key] == nil && !line.isEmpty {
+                sections[key] = [line]
+            }
         }
-        if var customLines {
-            for index in customLines.indices { unlink(&customLines[index]) }
-            self.customLines = customLines
-        }
+        self.sections = sections.isEmpty ? nil : sections
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeIfPresent(total, forKey: .total)
+        try container.encodeIfPresent(setup, forKey: .setup)
+        try container.encodeIfPresent(sections, forKey: .sections)
+        try container.encodeIfPresent(customLines, forKey: .customLines)
     }
 }
 
@@ -194,11 +313,14 @@ extension TimelineQuestionnaire {
     /// The vendor shown on a budget line: the linked contact's current name
     /// (it may have been edited on the timeline), else what was typed.
     func vendorName(for line: BudgetLine) -> String? {
-        if let id = line.vendorContactId,
-           let contact = vendorContacts?.first(where: { $0.id == id }) {
+        vendorContact(for: line).flatMap { contact in
             let name = contact.businessName.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !name.isEmpty { return name }
-        }
-        return line.vendorName
+            return name.isEmpty ? nil : name
+        } ?? line.vendorName
+    }
+
+    func vendorContact(for line: BudgetLine) -> VendorContact? {
+        guard let id = line.vendorContactId else { return nil }
+        return vendorContacts?.first { $0.id == id }
     }
 }

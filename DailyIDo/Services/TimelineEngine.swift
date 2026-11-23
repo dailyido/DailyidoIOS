@@ -685,9 +685,15 @@ private final class TimelineBuilder {
     private func addEndOfNight(end: TimeOfDay) {
         add("reception.end", "Reception ends", track: .everyone, rule: .fixed(end), kind: .anchor, editable: false)
 
-        if q.secondLook ?? TimelineDefaults.secondLook {
+        let changing = q.partners.filter { q.changesIntoSecondLook($0) }
+        if changing.count == q.partners.count, !changing.isEmpty {
             add("reception.secondLook", "Couple changes into second look", track: .couple,
                 rule: .offset("reception.end", -TimelineRules.secondLookBeforeEnd), kind: .derived)
+        } else {
+            for partner in changing {
+                add("\(partner.id).secondLook", "Changes into second look", track: .partner(partner.id),
+                    rule: .offset("reception.end", -TimelineRules.secondLookBeforeEnd), kind: .derived)
+            }
         }
         if q.lateNightSnack ?? TimelineDefaults.lateNightSnack {
             add("reception.lateNightSnack", "Late-night snack", track: .everyone,
@@ -793,7 +799,11 @@ private final class TimelineBuilder {
             guard ordered.filter({ !$0.isFixed }).count >= 2 else { return nil }
             return TimelineSequence(
                 id: sequence.id, title: sequence.title,
-                entries: ordered.map { .init(id: $0.id, label: $0.label + ($0.detail.map { " · \($0)" } ?? ""), isFixed: $0.isFixed) })
+                entries: ordered.map { item in
+                let label = overrides[item.id]?.label ?? item.label
+                let detail = overrides[item.id]?.note ?? item.detail
+                return .init(id: item.id, label: label + (detail.map { " · \($0)" } ?? ""), isFixed: item.isFixed)
+            })
         }
     }
 
@@ -988,10 +998,10 @@ private final class TimelineBuilder {
             guard let spec = specs[id], !spec.label.isEmpty, let time = resolved[id] else { return nil }
             let override = overrides[id]
             return TimelineItem(
-                id: id, label: spec.label, detail: spec.detail, track: spec.track,
+                id: id, label: override?.label ?? spec.label, detail: override?.note ?? spec.detail, track: spec.track,
                 trackName: trackName(spec.track), time: time, durationMinutes: spec.duration,
                 kind: spec.kind, isEditable: spec.isEditable,
-                isEdited: spec.isEditable && override?.time != nil,
+                isEdited: (spec.isEditable && override?.time != nil) || override?.label != nil || override?.note != nil,
                 isHidden: override?.isHidden == true,
                 sequenceId: spec.sequenceId, phaseOverride: spec.phaseOverride)
         }

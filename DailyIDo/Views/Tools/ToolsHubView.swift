@@ -13,11 +13,21 @@ struct ToolsHubView: View {
             case .budget: return "Budget"
             }
         }
+
+        var icon: String {
+            switch self {
+            case .timeline: return "clock"
+            case .budget: return "dollarsign.circle"
+            }
+        }
     }
 
     @StateObject private var subscriptionService = SubscriptionService.shared
     @ObservedObject private var store = TimelineStore.shared
     @AppStorage("tools.selectedTool") private var selectedTool: Tool = .timeline
+    @State private var showSettings = false
+
+    var onRestartTutorial: (() -> Void)?
 
     private var isLocked: Bool { !subscriptionService.isSubscribed }
 
@@ -47,6 +57,31 @@ struct ToolsHubView: View {
             }
             .background(Color(hex: Constants.Colors.background).ignoresSafeArea())
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button(action: {
+                        HapticManager.shared.buttonTap()
+                        AnalyticsService.shared.logSettingsOpened()
+                        showSettings = true
+                    }) {
+                        Image(systemName: "gearshape")
+                            .font(.system(size: 18, weight: .medium))
+                            .foregroundColor(Color(hex: Constants.Colors.buttonPrimary))
+                    }
+                    .accessibilityLabel("Settings")
+                }
+            }
+        }
+        .sheet(isPresented: $showSettings) {
+            SettingsView(onDone: {
+                showSettings = false
+            }, onRestartTutorial: {
+                showSettings = false
+                // Let the sheet finish closing before switching tabs.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    onRestartTutorial?()
+                }
+            })
         }
         .task {
             await store.load()
@@ -64,7 +99,7 @@ struct ToolsHubView: View {
     }
 }
 
-/// Same look as the Checklist / Favorites toggle.
+/// The selected tool is filled in so it's clear which one you're in.
 private struct ToolSwitcher: View {
     @Binding var selected: ToolsHubView.Tool
 
@@ -77,25 +112,27 @@ private struct ToolSwitcher: View {
                         selected = tool
                     }
                 }) {
-                    Text(tool.title)
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundColor(selected == tool ? Color(hex: Constants.Colors.primaryText) : Color(hex: Constants.Colors.secondaryText))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                        .background(
-                            RoundedRectangle(cornerRadius: 8)
-                                .fill(selected == tool ? Color.white : Color.clear)
-                                .shadow(color: selected == tool ? .black.opacity(0.06) : .clear, radius: 4, x: 0, y: 2)
-                        )
+                    HStack(spacing: 6) {
+                        Image(systemName: tool.icon)
+                            .font(.system(size: 13, weight: .semibold))
+                        Text(tool.title)
+                            .font(.system(size: 15, weight: .semibold))
+                    }
+                    .foregroundColor(selected == tool ? .white : TimelineStyle.ink)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 11)
+                    .background(
+                        RoundedRectangle(cornerRadius: 9)
+                            .fill(selected == tool ? TimelineStyle.ink : Color.clear)
+                            .shadow(color: selected == tool ? .black.opacity(0.12) : .clear, radius: 4, x: 0, y: 2)
+                    )
                 }
                 .buttonStyle(PlainButtonStyle())
             }
         }
         .padding(4)
-        .background(
-            RoundedRectangle(cornerRadius: 10)
-                .fill(Color(hex: Constants.Colors.cardBackground))
-        )
+        .background(RoundedRectangle(cornerRadius: 12).fill(TimelineStyle.cream))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(TimelineStyle.border, lineWidth: 1))
     }
 }
 

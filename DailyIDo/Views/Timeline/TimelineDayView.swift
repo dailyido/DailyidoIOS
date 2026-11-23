@@ -41,6 +41,12 @@ struct TimelineDayView: View {
     }
 
     var body: some View {
+        ScrollViewReader { proxy in
+            content(proxy)
+        }
+    }
+
+    private func content(_ proxy: ScrollViewProxy) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 draftIntro
@@ -67,6 +73,7 @@ struct TimelineDayView: View {
                     dayTimeline(result)
                     addItemButton
                     hiddenItems(result)
+                        .id("hiddenLines")
                     weekend(result)
                 }
 
@@ -106,6 +113,14 @@ struct TimelineDayView: View {
                             showReorder = true
                         } label: {
                             Label("Reorder moments", systemImage: "arrow.up.arrow.down")
+                        }
+                    }
+                    if let result = activeResult, !result.hiddenItems.isEmpty {
+                        Button {
+                            showHidden = true
+                            withAnimation { proxy.scrollTo("hiddenLines", anchor: .center) }
+                        } label: {
+                            Label("Hidden lines (\(result.hiddenItems.count))", systemImage: "eye.slash")
                         }
                     }
                     Button(role: .destructive) {
@@ -331,7 +346,7 @@ struct TimelineDayView: View {
         }
 
         return VStack(alignment: .leading, spacing: 22) {
-            Text("Tap any line to adjust its time.")
+            Text("Tap any line to change its time or wording.")
                 .font(.system(size: 13))
                 .foregroundColor(TimelineStyle.secondary)
 
@@ -392,39 +407,54 @@ struct TimelineDayView: View {
     private func hiddenItems(_ result: TimelineResult) -> some View {
         let hidden = result.hiddenItems
         if !hidden.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 0) {
                 Button(action: {
+                    HapticManager.shared.buttonTap()
                     withAnimation { showHidden.toggle() }
                 }) {
-                    HStack {
-                        Image(systemName: showHidden ? "chevron.down" : "chevron.right")
-                            .font(.system(size: 12, weight: .semibold))
+                    HStack(spacing: 10) {
+                        Image(systemName: "eye.slash")
+                            .font(.system(size: 14))
                         Text("\(hidden.count) hidden \(hidden.count == 1 ? "line" : "lines")")
-                            .font(.system(size: 15, weight: .medium))
+                            .font(.system(size: 15, weight: .semibold))
+                        Spacer()
+                        Text(showHidden ? "Done" : "Show")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(TimelineStyle.rose)
                     }
-                    .foregroundColor(TimelineStyle.secondary)
+                    .foregroundColor(TimelineStyle.text)
+                    .padding(.vertical, 12)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(PlainButtonStyle())
 
                 if showHidden {
                     ForEach(hidden) { item in
-                        HStack {
+                        Divider()
+                        HStack(spacing: 10) {
+                            Text(item.time.formatted)
+                                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                .foregroundColor(TimelineStyle.secondary)
+                                .monospacedDigit()
                             Text(item.displayLabel)
                                 .font(.system(size: 15))
                                 .foregroundColor(TimelineStyle.secondary)
                                 .strikethrough()
                             Spacer()
-                            Button("Restore") {
+                            Button("Bring back") {
                                 HapticManager.shared.buttonTap()
                                 store.setHidden(false, for: item.id)
                             }
                             .font(.system(size: 14, weight: .semibold))
                             .foregroundColor(TimelineStyle.rose)
                         }
-                        .padding(.vertical, 4)
+                        .padding(.vertical, 10)
                     }
                 }
             }
+            .padding(.horizontal, 14)
+            .background(RoundedRectangle(cornerRadius: 14).fill(TimelineStyle.cream))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(TimelineStyle.border, lineWidth: 1))
         }
     }
 
@@ -621,12 +651,16 @@ struct TimelineItemEditor: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var time: Date
+    @State private var label: String
+    @State private var note: String
 
     init(item: TimelineItem, store: TimelineStore, onEditAnswers: @escaping () -> Void) {
         self.item = item
         self.store = store
         self.onEditAnswers = onEditAnswers
         _time = State(initialValue: item.time.date())
+        _label = State(initialValue: item.label)
+        _note = State(initialValue: item.detail ?? "")
     }
 
     /// The picked clock time, kept on the same side of midnight as the original.
@@ -637,90 +671,112 @@ struct TimelineItemEditor: View {
         return TimeOfDay(minutes: closest)
     }
 
+    private var partnerName: String? {
+        if case .partner = item.track { return item.trackName }
+        return nil
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(item.displayLabel)
-                            .font(TimelineStyle.title(28))
-                            .foregroundColor(TimelineStyle.ink)
-                        if let detail = item.detail {
-                            Text(detail)
-                                .font(.system(size: 14))
+                        SubLabel(text: partnerName.map { "What it says (for \($0))" } ?? "What it says")
+                        AnswerTextField(placeholder: "Name this moment", text: $label)
+                        SubLabel(text: "Note (optional)")
+                            .padding(.top, 8)
+                        AnswerTextField(placeholder: "Who, where, what to bring", text: $note)
+                    }
+
+                    if item.isEditable {
+                        VStack(alignment: .leading, spacing: 6) {
+                            SubLabel(text: "Time")
+                            DatePicker("", selection: $time, displayedComponents: .hourAndMinute)
+                                .datePickerStyle(.wheel)
+                                .labelsHidden()
+                                .frame(maxWidth: .infinity)
+                            Text(item.sequenceId != nil
+                                 ? "The moments after this one move with it."
+                                 : "Lines timed from this one move with it.")
+                                .font(.system(size: 13))
                                 .foregroundColor(TimelineStyle.secondary)
+                        }
+                    } else {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(item.kind == .lookup
+                                 ? "\(item.time.formatted). Sunset comes from your wedding date and ceremony location."
+                                 : "\(item.time.formatted). This time comes from your answers.")
+                                .font(.system(size: 15))
+                                .foregroundColor(TimelineStyle.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            SecondaryButton(title: "Edit answers") {
+                                dismiss()
+                                onEditAnswers()
+                            }
+                        }
+                    }
+
+                    if item.isEdited {
+                        Button(action: {
+                            HapticManager.shared.buttonTap()
+                            store.resetLine(for: item.id)
+                            dismiss()
+                        }) {
+                            Label("Reset to the suggested time and wording", systemImage: "arrow.uturn.backward")
+                                .font(.system(size: 15, weight: .medium))
+                                .foregroundColor(TimelineStyle.rose)
                         }
                     }
 
                     if item.isEditable {
-                        DatePicker("", selection: $time, displayedComponents: .hourAndMinute)
-                            .datePickerStyle(.wheel)
-                            .labelsHidden()
-                            .frame(maxWidth: .infinity)
-
-                        Text(item.sequenceId != nil
-                             ? "The moments after this one move with it."
-                             : "Lines timed from this one move with it.")
-                            .font(.system(size: 13))
-                            .foregroundColor(TimelineStyle.secondary)
-
-                        if item.isEdited {
+                        VStack(alignment: .leading, spacing: 4) {
                             Button(action: {
                                 HapticManager.shared.buttonTap()
-                                store.resetTime(for: item.id)
+                                store.setHidden(true, for: item.id)
                                 dismiss()
                             }) {
-                                Label("Reset to suggested time", systemImage: "arrow.uturn.backward")
+                                Label("Hide this line", systemImage: "eye.slash")
                                     .font(.system(size: 15, weight: .medium))
-                                    .foregroundColor(TimelineStyle.rose)
+                                    .foregroundColor(TimelineStyle.secondary)
                             }
-                        }
-
-                        Button(action: {
-                            HapticManager.shared.buttonTap()
-                            store.setHidden(true, for: item.id)
-                            dismiss()
-                        }) {
-                            Label("Hide this line", systemImage: "eye.slash")
-                                .font(.system(size: 15, weight: .medium))
+                            Text("Hidden lines are listed under your timeline, so you can bring them back anytime.")
+                                .font(.system(size: 12))
                                 .foregroundColor(TimelineStyle.secondary)
-                        }
-                    } else {
-                        Text(item.kind == .lookup
-                             ? "Sunset comes from your wedding date and ceremony location."
-                             : "This time comes from your answers.")
-                            .font(.system(size: 15))
-                            .foregroundColor(TimelineStyle.secondary)
-                        SecondaryButton(title: "Edit answers") {
-                            dismiss()
-                            onEditAnswers()
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }
                 .padding(20)
             }
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle("Edit line")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button("Cancel") { dismiss() }
                         .foregroundColor(TimelineStyle.secondary)
                 }
-                if item.isEditable {
-                    ToolbarItem(placement: .navigationBarTrailing) {
-                        Button("Save") {
-                            HapticManager.shared.buttonTap()
-                            if pickedTime != item.time {
-                                store.setTime(pickedTime, for: item.id)
-                            }
-                            dismiss()
-                        }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Save", action: save)
                         .fontWeight(.semibold)
                         .foregroundColor(TimelineStyle.rose)
-                    }
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
+    }
+
+    private func save() {
+        HapticManager.shared.buttonTap()
+        let labelChanged = label.trimmingCharacters(in: .whitespacesAndNewlines) != item.label
+        let noteChanged = note.trimmingCharacters(in: .whitespacesAndNewlines) != (item.detail ?? "")
+        if labelChanged || noteChanged {
+            store.setText(label: labelChanged ? label : nil, note: noteChanged ? note : nil, for: item.id)
+        }
+        if item.isEditable, pickedTime != item.time {
+            store.setTime(pickedTime, for: item.id)
+        }
+        dismiss()
     }
 }
 

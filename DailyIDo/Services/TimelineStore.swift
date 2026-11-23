@@ -159,6 +159,30 @@ final class TimelineStore: ObservableObject {
         AnalyticsService.shared.logTimelineEdited(action: "reset", itemId: itemId)
     }
 
+    /// The couple's own wording and note for a line. Pass nil to leave one as
+    /// it is; a blank string goes back to the generated text.
+    func setText(label: String?, note: String?, for itemId: String) {
+        func cleaned(_ value: String) -> String? {
+            let value = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            return value.isEmpty ? nil : value
+        }
+        editOverride(itemId) {
+            if let label { $0.label = cleaned(label) }
+            if let note { $0.note = cleaned(note) }
+        }
+        AnalyticsService.shared.logTimelineEdited(action: "text", itemId: itemId)
+    }
+
+    /// Back to the suggested time and wording.
+    func resetLine(for itemId: String) {
+        editOverride(itemId) {
+            $0.time = nil
+            $0.label = nil
+            $0.note = nil
+        }
+        AnalyticsService.shared.logTimelineEdited(action: "reset", itemId: itemId)
+    }
+
     func setHidden(_ hidden: Bool, for itemId: String) {
         editOverride(itemId) { $0.isHidden = hidden ? true : nil }
         AnalyticsService.shared.logTimelineEdited(action: hidden ? "hide" : "restore", itemId: itemId)
@@ -212,15 +236,30 @@ final class TimelineStore: ObservableObject {
         AnalyticsService.shared.logTimelineEdited(action: "delete_custom", itemId: "custom.\(id)")
     }
 
+    /// Saves a contact from the timeline. A new vendor whose type belongs to a
+    /// budget section (a florist, a band) is also added to that section, so the
+    /// couple can fill in what they're paying them.
     func saveVendorContact(_ contact: VendorContact) {
         update { q in
             var contacts = q.vendorContacts ?? []
+            let isNew: Bool
             if let index = contacts.firstIndex(where: { $0.id == contact.id }) {
                 contacts[index] = contact
+                isNew = false
             } else {
                 contacts.append(contact)
+                isNew = true
             }
             q.vendorContacts = contacts
+
+            let name = contact.businessName.trimmingCharacters(in: .whitespacesAndNewlines)
+            var budget = q.budget ?? WeddingBudget()
+            if isNew, !name.isEmpty, !budget.containsVendor(id: contact.id),
+               let sectionId = BudgetCategory.sectionId(for: contact.category, setup: budget.resolvedSetup) {
+                budget.save(BudgetLine(vendorName: name, vendorContactId: contact.id, vendorType: contact.category),
+                            in: sectionId)
+                q.budget = budget
+            }
         }
     }
 
@@ -253,61 +292,64 @@ final class TimelineStore: ObservableObject {
         AnalyticsService.shared.logBudgetEdited(action: "setup", lineId: setup.rawValue)
     }
 
-    /// Saves a suggested section (`category` set) or one of the couple's own
-    /// lines. A named vendor is added to (or renamed in) the vendor contacts,
-    /// so the timeline's vendor list stays in step.
-    func saveBudgetLine(_ line: BudgetLine, category: BudgetCategory?) {
-        let isNew = category == nil && !(questionnaire.budget?.customLines ?? []).contains { $0.id == line.id }
+    /// Saves a vendor line into a section (`sectionId` set) or one of the
+    /// couple's own lines. A named vendor is added to (or updated in) the
+    /// vendor contacts with the email and phone from the editor, so the
+    /// timeline's vendor list stays in step.
+    func saveBudgetLine(_ line: BudgetLine, sectionId: String?, vendorEmail: String?, vendorPhone: String?) {
+        func cleaned(_ value: String?) -> String? {
+            let value = value?.trimmingCharacters(in: .whitespacesAndNewlines)
+            return (value?.isEmpty == false) ? value : nil
+        }
+        let isNew = questionnaire.budget?.sectionId(ofLine: line.id) == nil
         update { q in
             var line = line
-            line.title = line.title?.trimmingCharacters(in: .whitespacesAndNewlines)
-            let vendor = line.vendorName?.trimmingCharacters(in: .whitespacesAndNewlines)
-            line.vendorName = (vendor?.isEmpty == false) ? vendor : nil
+            line.title = cleaned(line.title)
+            line.note = cleaned(line.note)
+            line.vendorName = cleaned(line.vendorName)
+            let section = sectionId.flatMap(BudgetCategory.category(id:))
+            if let section, line.vendorType == nil || !section.vendorTypes.contains(line.vendorType!) {
+                line.vendorType = section.vendorTypes.count == 1 ? section.defaultVendorType : nil
+            }
 
             if let name = line.vendorName {
                 var contacts = q.vendorContacts ?? []
+                let type = line.vendorType ?? section?.defaultVendorType
                 let linked = line.vendorContactId.flatMap { id in contacts.firstIndex { $0.id == id } }
-                if let index = linked, contacts[index].businessName == name || !contacts[index].hasDetails {
-                    // Same vendor, or a bare name fix: rename in place.
-                    contacts[index].businessName = name
+                let index: Int
+                if let linked, contacts[linked].businessName == name || !contacts[linked].hasDetails {
+                    // Same vendor, or a bare name fix: update in place.
+                    contacts[linked].businessName = name
+                    if let type { contacts[linked].category = type }
+                    index = linked
                 } else {
-                    // A different vendor: don't carry the old one's phone or email over.
-                    let contact = VendorContact(category: category?.vendorCategory ?? .other, businessName: name)
-                    contacts.append(contact)
-                    line.vendorContactId = contact.id
+                    // A different vendor: start a new contact rather than renaming the old one.
+                    contacts.append(VendorContact(category: type ?? .other, businessName: name))
+                    index = contacts.count - 1
                 }
+                contacts[index].email = cleaned(vendorEmail)
+                contacts[index].phone = cleaned(vendorPhone)
+                line.vendorContactId = contacts[index].id
                 q.vendorContacts = contacts
             } else {
                 line.vendorContactId = nil
             }
 
             var budget = q.budget ?? WeddingBudget()
-            if let category {
-                var entries = budget.entries ?? [:]
-                entries[category.id] = line.isEmpty ? nil : line
-                budget.entries = entries.isEmpty ? nil : entries
-            } else {
-                var lines = budget.customLines ?? []
-                if let index = lines.firstIndex(where: { $0.id == line.id }) {
-                    lines[index] = line
-                } else {
-                    lines.append(line)
-                }
-                budget.customLines = lines
-            }
+            budget.save(line, in: sectionId)
             q.budget = budget
         }
-        let action = category != nil ? "section" : (isNew ? "add_custom" : "edit_custom")
-        AnalyticsService.shared.logBudgetEdited(action: action, lineId: category?.id ?? "custom")
+        let action = sectionId != nil ? (isNew ? "add_vendor" : "edit_vendor") : (isNew ? "add_custom" : "edit_custom")
+        AnalyticsService.shared.logBudgetEdited(action: action, lineId: sectionId ?? "custom")
     }
 
-    /// Removes one of the couple's own lines. Its vendor stays in the contacts.
+    /// Removes a line from the budget. Its vendor stays in the contacts.
     func deleteBudgetLine(id: String) {
+        let sectionId = questionnaire.budget?.sectionId(ofLine: id) ?? nil
         update { q in
-            q.budget?.customLines?.removeAll { $0.id == id }
-            if q.budget?.customLines?.isEmpty == true { q.budget?.customLines = nil }
+            q.budget?.removeLine(id: id)
         }
-        AnalyticsService.shared.logBudgetEdited(action: "delete_custom", lineId: "custom")
+        AnalyticsService.shared.logBudgetEdited(action: "delete", lineId: sectionId ?? "custom")
     }
 
     /// Clears the budget. Vendor contacts it created stay.

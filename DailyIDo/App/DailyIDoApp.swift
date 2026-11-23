@@ -107,7 +107,12 @@ struct MainTabView: View {
                             }
                         )
                     case 2:
-                        ToolsHubView()
+                        ToolsHubView(
+                            onRestartTutorial: {
+                                selectedTab = 0
+                                showTutorial = true
+                            }
+                        )
                     default:
                         CalendarView(isTutorialShowing: $showTutorial)
                     }

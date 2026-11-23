@@ -41,6 +41,10 @@ struct TimelineQuestionnaireView: View {
     @ObservedObject var store: TimelineStore
     @State private var pageIndex: Int
     @State private var showMissing = false
+    @State private var missingOnPage: [TimelineQuestionnaire.RequiredQuestion] = []
+    @State private var questionFrames: [String: CGRect] = [:]
+    @State private var viewportHeight: CGFloat = 0
+    @State private var scrollTarget: String?
     let onBuild: () -> Void
 
     init(store: TimelineStore, startPage: Int = 0, onBuild: @escaping () -> Void) {
@@ -62,14 +66,47 @@ struct TimelineQuestionnaireView: View {
                     VStack(alignment: .leading, spacing: 16) {
                         Color.clear.frame(height: 0).id("top")
                         pageContent
+                        Color.clear
+                            .frame(height: 1)
+                            .id(QuestionFramesKey.bottom)
+                            .background(
+                                GeometryReader { geometry in
+                                    Color.clear.preference(
+                                        key: QuestionFramesKey.self,
+                                        value: [QuestionFramesKey.bottom: geometry.frame(in: .named(QuestionFramesKey.space))])
+                                }
+                            )
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
                     .padding(.bottom, 32)
                 }
+                .coordinateSpace(name: QuestionFramesKey.space)
                 .scrollDismissesKeyboard(.interactively)
+                .background(
+                    GeometryReader { geometry in
+                        Color.clear
+                            .onAppear { viewportHeight = geometry.size.height }
+                            .onChange(of: geometry.size.height) { viewportHeight = $0 }
+                    }
+                )
+                .onPreferenceChange(QuestionFramesKey.self) { questionFrames = $0 }
+                .overlay(alignment: .bottom) {
+                    if hasMoreBelow {
+                        moreBelowHint {
+                            withAnimation { proxy.scrollTo(nextUnseenQuestion ?? QuestionFramesKey.bottom, anchor: .top) }
+                        }
+                        .transition(.opacity)
+                    }
+                }
+                .animation(.easeInOut(duration: 0.2), value: hasMoreBelow)
                 .onChange(of: pageIndex) { _ in
                     withAnimation { proxy.scrollTo("top", anchor: .top) }
+                }
+                .onChange(of: scrollTarget) { target in
+                    guard let target else { return }
+                    withAnimation { proxy.scrollTo(target, anchor: .top) }
+                    scrollTarget = nil
                 }
             }
 
@@ -87,6 +124,14 @@ struct TimelineQuestionnaireView: View {
                     .foregroundColor(TimelineStyle.rose)
                 }
             }
+        }
+        .alert(missingOnPage.count == 1 ? "This one's required" : "These are required", isPresented: Binding(
+            get: { !missingOnPage.isEmpty },
+            set: { if !$0 { missingOnPage = [] } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Answer \(missingOnPage.map { "“\($0.title)”" }.joined(separator: " and ")) to keep going. Everything else on this page can be skipped.")
         }
         .alert("A few required answers are missing", isPresented: $showMissing) {
             Button("Take me there") {
@@ -145,7 +190,7 @@ struct TimelineQuestionnaireView: View {
                         showMissing = true
                     }
                 } else {
-                    pageIndex += 1
+                    goForward()
                 }
             }
         }
@@ -157,6 +202,58 @@ struct TimelineQuestionnaireView: View {
                 .shadow(color: .black.opacity(0.05), radius: 6, x: 0, y: -2)
                 .ignoresSafeArea()
         )
+    }
+
+    // MARK: - Moving on
+
+    /// Next first insists on this page's required answers, then brings any
+    /// questions the couple hasn't scrolled to into view, then moves on.
+    private func goForward() {
+        let missing = q.missingRequired.filter { QuestionnairePage.index(for: $0) == pageIndex }
+        if let first = missing.first {
+            HapticManager.shared.warning()
+            scrollTarget = first.rawValue
+            missingOnPage = missing
+            return
+        }
+        if hasMoreBelow {
+            HapticManager.shared.buttonTap()
+            scrollTarget = nextUnseenQuestion ?? QuestionFramesKey.bottom
+            return
+        }
+        pageIndex += 1
+    }
+
+    /// True while the end of the page is below the visible area.
+    private var hasMoreBelow: Bool {
+        guard viewportHeight > 0, let bottom = questionFrames[QuestionFramesKey.bottom] else { return false }
+        return bottom.minY > viewportHeight + 8
+    }
+
+    /// The first question that isn't fully on screen yet.
+    private var nextUnseenQuestion: String? {
+        questionFrames
+            .filter { $0.key != QuestionFramesKey.bottom && $0.value.maxY > viewportHeight - 8 && $0.value.minY > 24 }
+            .min { $0.value.minY < $1.value.minY }?
+            .key
+    }
+
+    private func moreBelowHint(_ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Text("More questions below")
+                    .font(.system(size: 13, weight: .semibold))
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 11, weight: .bold))
+            }
+            .foregroundColor(.white)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(Capsule().fill(TimelineStyle.ink.opacity(0.92)))
+            .shadow(color: .black.opacity(0.15), radius: 6, x: 0, y: 2)
+        }
+        .buttonStyle(PlainButtonStyle())
+        .padding(.bottom, 12)
     }
 
     @ViewBuilder
@@ -197,7 +294,7 @@ struct TimelineQuestionnaireView: View {
                     AnswerTextField(placeholder: index == 0 ? "Your first name" : "Your partner's first name",
                                     text: store.partnerBinding(index, \.name))
                     ChoiceChips(options: PartnerRole.allCases.map { ($0, $0.label) },
-                                selection: store.partnerBinding(index, \.role))
+                                selection: roleBinding(index))
                 }
                 .padding(.bottom, index == 0 ? 6 : 0)
             }
@@ -281,6 +378,29 @@ struct TimelineQuestionnaireView: View {
         }
     }
 
+    /// Grooms skip the hair & makeup questions, so picking Groom clears any
+    /// hair & makeup answers for that partner.
+    private func roleBinding(_ index: Int) -> Binding<PartnerRole?> {
+        Binding(
+            get: { store.questionnaire.partners.indices.contains(index) ? store.questionnaire.partners[index].role : nil },
+            set: { role in
+                store.update { q in
+                    guard q.partners.indices.contains(index) else { return }
+                    q.partners[index].role = role
+                    if role == .groom {
+                        q.partners[index].wantsHairMakeup = nil
+                        q.partners[index].hairMakeupStart = nil
+                        q.partners[index].hairMakeupEnd = nil
+                        q.partners[index].hairCount = nil
+                        q.partners[index].makeupCount = nil
+                        q.partners[index].hairArtists = nil
+                        q.partners[index].makeupArtists = nil
+                    }
+                }
+            }
+        )
+    }
+
     // MARK: - 2. Ceremony
 
     @ViewBuilder
@@ -337,17 +457,19 @@ struct TimelineQuestionnaireView: View {
                 AnswerTextField(placeholder: "Address or hotel", text: store.partnerBinding(index, \.gettingReadyLocation).orEmpty)
             }
 
-            QuestionBlock(
-                number: "3.2", title: "Is \(name) getting hair or makeup done?",
-                notSureDefault: partner.resolvedRole == .bride ? "yes" : "no",
-                isAnswered: partner.wantsHairMakeup != nil,
-                onNotSure: { store.update { $0.partners[index].wantsHairMakeup = nil } }
-            ) {
-                YesNoChips(selection: store.partnerBinding(index, \.wantsHairMakeup))
-            }
+            if partner.role != .groom {
+                QuestionBlock(
+                    number: "3.2", title: "Is \(name) getting hair or makeup done?",
+                    notSureDefault: partner.resolvedRole == .bride ? "yes" : "no",
+                    isAnswered: partner.wantsHairMakeup != nil,
+                    onNotSure: { store.update { $0.partners[index].wantsHairMakeup = nil } }
+                ) {
+                    YesNoChips(selection: store.partnerBinding(index, \.wantsHairMakeup))
+                }
 
-            if partner.resolvedWantsHairMakeup || partner.hasHairAndMakeupTrack {
-                hairMakeupQuestions(index)
+                if partner.resolvedWantsHairMakeup || partner.hasHairAndMakeupTrack {
+                    hairMakeupQuestions(index)
+                }
             }
 
             QuestionBlock(
@@ -629,12 +751,16 @@ struct TimelineQuestionnaireView: View {
             ChoiceChips(options: GrandEntrance.allCases.map { ($0, $0.label) }, selection: store.binding(\.grandEntrance))
         }
 
+        let entrance = q.grandEntrance ?? TimelineDefaults.grandEntrance
         QuestionBlock(
             number: "7.3", title: "When do you want your first dance?",
-            notSureDefault: "right after your entrance", isAnswered: q.firstDance != nil,
+            notSureDefault: TimelineDefaults.firstDance.label(entrance: entrance).lowercased()
+                .replacingOccurrences(of: "our entrance", with: "your entrance"),
+            isAnswered: q.firstDance != nil,
             onNotSure: { store.update { $0.firstDance = nil } }
         ) {
-            ChoiceChips(options: FirstDanceTiming.allCases.map { ($0, $0.label) }, selection: store.binding(\.firstDance))
+            ChoiceChips(options: FirstDanceTiming.allCases.map { ($0, $0.label(entrance: entrance)) },
+                        selection: store.binding(\.firstDance))
         }
 
         QuestionBlock(
@@ -724,16 +850,22 @@ struct TimelineQuestionnaireView: View {
             MultiChoiceChips(options: DancingMoment.allCases.map { ($0, $0.label) }, selection: store.binding(\.dancingMoments))
         }
 
-        QuestionBlock(
-            number: "7.9", title: "Will you change into a second outfit?",
-            notSureDefault: "no", isAnswered: q.secondLook != nil,
-            onNotSure: { store.update { $0.secondLook = nil } }
-        ) {
-            YesNoChips(selection: store.binding(\.secondLook))
+        ForEach(q.partners.indices, id: \.self) { index in
+            let partner = q.partners[index]
+            QuestionBlock(
+                number: "7.\(9 + index)", title: "Will \(partner.displayName) change into a second look?",
+                notSureDefault: "no", isAnswered: partner.secondLook != nil,
+                onNotSure: { setSecondLook(index, nil) }
+            ) {
+                YesNoChips(selection: Binding(
+                    get: { partner.secondLook ?? q.secondLook },
+                    set: { setSecondLook(index, $0) }
+                ))
+            }
         }
 
         QuestionBlock(
-            number: "7.10", title: "Will there be a late-night snack?",
+            number: "7.\(9 + q.partners.count)", title: "Will there be a late-night snack?",
             notSureDefault: "no", isAnswered: q.lateNightSnack != nil,
             onNotSure: { store.update { $0.lateNightSnack = nil } }
         ) {
@@ -741,11 +873,26 @@ struct TimelineQuestionnaireView: View {
         }
 
         QuestionBlock(
-            number: "7.11", title: "How will you end the night?",
+            number: "7.\(10 + q.partners.count)", title: "How will you end the night?",
             notSureDefault: "last dance", isAnswered: q.endOfNight != nil,
             onNotSure: { store.update { $0.endOfNight = nil } }
         ) {
             ChoiceChips(options: EndOfNight.allCases.map { ($0, $0.label) }, selection: store.binding(\.endOfNight))
+        }
+    }
+
+    /// 7.9 used to be one question for the couple. The first per-partner
+    /// answer carries the old answer over to the other partner, then drops it.
+    private func setSecondLook(_ index: Int, _ value: Bool?) {
+        store.update { q in
+            guard q.partners.indices.contains(index) else { return }
+            if let legacy = q.secondLook {
+                for other in q.partners.indices where q.partners[other].secondLook == nil {
+                    q.partners[other].secondLook = legacy
+                }
+                q.secondLook = nil
+            }
+            q.partners[index].secondLook = value
         }
     }
 

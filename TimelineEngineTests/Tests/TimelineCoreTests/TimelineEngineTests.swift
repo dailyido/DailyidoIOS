@@ -594,3 +594,49 @@ final class FeedbackRoundTests: XCTestCase {
         XCTAssertEqual(result.phase(of: item!), .reception)
     }
 }
+
+final class SecondRoundFeedbackTests: XCTestCase {
+    func testSecondLookIsAskedPerPartner() {
+        var q = receptionExample()
+        q.partners[0].secondLook = true
+        q.partners[1].secondLook = false
+        let one = TimelineEngine.generate(q, branch: .firstLook)
+        XCTAssertNil(one.item("reception.secondLook"))
+        XCTAssertEqual(one.at("p1.secondLook"), "9:30 PM")
+        XCTAssertEqual(one.item("p1.secondLook")?.track, .partner("p1"))
+        XCTAssertNil(one.item("p2.secondLook"))
+
+        q.partners[1].secondLook = true
+        let both = TimelineEngine.generate(q, branch: .firstLook)
+        XCTAssertEqual(both.at("reception.secondLook"), "9:30 PM")
+        XCTAssertNil(both.item("p1.secondLook"))
+    }
+
+    func testOldCoupleWideSecondLookStillApplies() {
+        var q = receptionExample()
+        q.secondLook = true
+        q.partners[1].secondLook = false   // a newer answer for one partner wins
+        let result = TimelineEngine.generate(q, branch: .firstLook)
+        XCTAssertNotNil(result.item("p1.secondLook"))
+        XCTAssertNil(result.item("p2.secondLook"))
+    }
+
+    func testCoupleCanRewordALine() {
+        let q = receptionExample()
+        var overrides: TimelineOverrides = [:]
+        overrides["reception.cake"] = TimelineOverride(label: "Cupcake tower", note: "Grandma's recipe")
+        let result = TimelineEngine.generate(q, branch: .firstLook, overrides: overrides)
+        let cake = result.item("reception.cake")
+        XCTAssertEqual(cake?.label, "Cupcake tower")
+        XCTAssertEqual(cake?.detail, "Grandma's recipe")
+        XCTAssertEqual(cake?.isEdited, true)
+        XCTAssertEqual(result.at("reception.cake"), "7:50 PM", "rewording doesn't move it")
+        XCTAssertTrue(result.sequences.flatMap(\.entries).contains { $0.label.hasPrefix("Cupcake tower") })
+    }
+
+    func testFirstDanceWordingWithoutAnEntrance() {
+        XCTAssertEqual(FirstDanceTiming.afterEntrance.label(entrance: .justUs), "Right after our entrance")
+        XCTAssertEqual(FirstDanceTiming.afterEntrance.label(entrance: GrandEntrance.none), "Before dinner")
+        XCTAssertEqual(FirstDanceTiming.afterDinner.label(entrance: GrandEntrance.none), "After dinner")
+    }
+}

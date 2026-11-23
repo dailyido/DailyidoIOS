@@ -298,6 +298,12 @@ enum FirstDanceTiming: String, Codable, CaseIterable {
         case .skip: return "Skipping it"
         }
     }
+
+    /// With no grand entrance there's no entrance to dance after, so the early
+    /// option reads "Before dinner".
+    func label(entrance: GrandEntrance) -> String {
+        self == .afterEntrance && entrance == .none ? "Before dinner" : label
+    }
 }
 
 enum ToastTiming: String, Codable, CaseIterable {
@@ -445,6 +451,9 @@ struct TimelinePartner: Codable, Equatable, Identifiable {
     var flowersDelivered: Bool?
     var driveToCeremonyMinutes: Int?   // 0 = getting ready on site
 
+    // 7. Reception (asked per partner)
+    var secondLook: Bool?
+
     init(id: String, name: String = "", role: PartnerRole? = nil) {
         self.id = id
         self.name = name
@@ -500,7 +509,7 @@ struct CustomTimelineItem: Codable, Equatable, Identifiable {
 enum VendorCategory: String, Codable, CaseIterable {
     case venue, planner, photographer, videographer, caterer, bakery, hair, makeup, florist
     case officiant, ceremonyMusicians, band, dj, transportation, rentals, photoBooth
-    case attire, stationery, other
+    case attire, rings, stationery, other
 
     var label: String {
         switch self {
@@ -520,7 +529,8 @@ enum VendorCategory: String, Codable, CaseIterable {
         case .transportation: return "Transportation"
         case .rentals: return "Rentals / tent"
         case .photoBooth: return "Photo booth"
-        case .attire: return "Attire & rings"
+        case .attire: return "Attire"
+        case .rings: return "Rings / jeweler"
         case .stationery: return "Stationery"
         case .other: return "Other"
         }
@@ -602,7 +612,9 @@ struct TimelineQuestionnaire: Codable, Equatable {
     var specialDances: Set<SpecialDance>?       // 7.6
     var cakeCutting: CakeCutting?               // 7.7
     var dancingMoments: Set<DancingMoment>?     // 7.8
-    var secondLook: Bool?                       // 7.9
+    /// Builds before 1.5 (8) asked once for the couple. Now asked per partner
+    /// (`TimelinePartner.secondLook`); this is the fallback for older answers.
+    var secondLook: Bool?                       // 7.9 (legacy)
     var lateNightSnack: Bool?                   // 7.10
     var endOfNight: EndOfNight?                 // 7.11
 
@@ -683,6 +695,11 @@ struct TimelineQuestionnaire: Codable, Equatable {
 
     func partnerName(_ id: String) -> String {
         partners.first(where: { $0.id == id })?.displayName ?? id
+    }
+
+    /// 7.9: the partner's own answer, else the old couple-wide answer, else no.
+    func changesIntoSecondLook(_ partner: TimelinePartner) -> Bool {
+        partner.secondLook ?? secondLook ?? TimelineDefaults.secondLook
     }
 }
 
@@ -793,8 +810,12 @@ struct TimelineOverride: Codable, Equatable {
     var time: TimeOfDay?
     var order: Int?
     var isHidden: Bool?
+    /// The couple's own wording for the line.
+    var label: String?
+    /// The couple's own note under the line (replaces the generated detail).
+    var note: String?
 
-    var isEmpty: Bool { time == nil && order == nil && isHidden != true }
+    var isEmpty: Bool { time == nil && order == nil && isHidden != true && label == nil && note == nil }
 }
 
 typealias TimelineOverrides = [String: TimelineOverride]

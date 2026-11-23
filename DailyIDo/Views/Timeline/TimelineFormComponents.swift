@@ -81,6 +81,25 @@ struct QuestionBlock<Content: View>: View {
                 .shadow(color: .black.opacity(0.04), radius: 8, x: 0, y: 3)
         )
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(TimelineStyle.border, lineWidth: 1))
+        .id(number)
+        .background(
+            GeometryReader { proxy in
+                Color.clear.preference(key: QuestionFramesKey.self,
+                                       value: [number: proxy.frame(in: .named(QuestionFramesKey.space))])
+            }
+        )
+    }
+}
+
+/// Where each question sits in the questionnaire's scroll view, so Next can
+/// bring the next unseen question into view before moving on.
+struct QuestionFramesKey: PreferenceKey {
+    static let space = "questionnaireScroll"
+    static let bottom = "bottom"
+    static var defaultValue: [String: CGRect] = [:]
+
+    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
+        value.merge(nextValue()) { $1 }
     }
 }
 
