@@ -34,7 +34,8 @@ struct ToolsHubView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                ToolSwitcher(selected: $selectedTool)
+                FilledTabSwitcher(options: Tool.allCases, selected: $selectedTool,
+                                  title: \.title, icon: \.icon)
                     .padding(.horizontal, 16)
                     .padding(.top, 4)
                     .padding(.bottom, 8)
@@ -99,35 +100,40 @@ struct ToolsHubView: View {
     }
 }
 
-/// The selected tool is filled in so it's clear which one you're in.
-private struct ToolSwitcher: View {
-    @Binding var selected: ToolsHubView.Tool
+/// A row of tabs where the selected one is filled in, so it's clear which one
+/// you're in. Used for Timeline | Budget and Checklist | Favorites.
+struct FilledTabSwitcher<Option: Hashable>: View {
+    let options: [Option]
+    @Binding var selected: Option
+    let title: (Option) -> String
+    let icon: (Option) -> String
 
     var body: some View {
         HStack(spacing: 0) {
-            ForEach(ToolsHubView.Tool.allCases, id: \.self) { tool in
+            ForEach(options, id: \.self) { option in
                 Button(action: {
                     HapticManager.shared.buttonTap()
                     withAnimation(.easeInOut(duration: 0.2)) {
-                        selected = tool
+                        selected = option
                     }
                 }) {
                     HStack(spacing: 6) {
-                        Image(systemName: tool.icon)
+                        Image(systemName: icon(option))
                             .font(.system(size: 13, weight: .semibold))
-                        Text(tool.title)
+                        Text(title(option))
                             .font(.system(size: 15, weight: .semibold))
                     }
-                    .foregroundColor(selected == tool ? .white : TimelineStyle.ink)
+                    .foregroundColor(selected == option ? .white : TimelineStyle.ink)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 11)
                     .background(
                         RoundedRectangle(cornerRadius: 9)
-                            .fill(selected == tool ? TimelineStyle.ink : Color.clear)
-                            .shadow(color: selected == tool ? .black.opacity(0.12) : .clear, radius: 4, x: 0, y: 2)
+                            .fill(selected == option ? TimelineStyle.ink : Color.clear)
+                            .shadow(color: selected == option ? .black.opacity(0.12) : .clear, radius: 4, x: 0, y: 2)
                     )
                 }
                 .buttonStyle(PlainButtonStyle())
+                .accessibilityAddTraits(selected == option ? .isSelected : [])
             }
         }
         .padding(4)

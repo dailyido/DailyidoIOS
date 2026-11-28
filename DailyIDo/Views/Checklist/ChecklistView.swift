@@ -3,6 +3,13 @@ import SwiftUI
 enum ChecklistTab: String, CaseIterable {
     case checklist = "Checklist"
     case favorites = "Favorites"
+
+    var icon: String {
+        switch self {
+        case .checklist: return "checklist"
+        case .favorites: return "heart"
+        }
+    }
 }
 
 struct ChecklistView: View {
@@ -268,33 +275,8 @@ struct ChecklistTabToggle: View {
     @Binding var selectedTab: ChecklistTab
 
     var body: some View {
-        HStack(spacing: 0) {
-            ForEach(ChecklistTab.allCases, id: \.self) { tab in
-                Button(action: {
-                    HapticManager.shared.buttonTap()
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        selectedTab = tab
-                    }
-                }) {
-                    Text(tab.rawValue)
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundColor(selectedTab == tab ? Color(hex: Constants.Colors.primaryText) : Color(hex: Constants.Colors.secondaryText))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                        .background(
-                            RoundedRectangle(cornerRadius: 8)
-                                .fill(selectedTab == tab ? Color.white : Color.clear)
-                                .shadow(color: selectedTab == tab ? .black.opacity(0.06) : .clear, radius: 4, x: 0, y: 2)
-                        )
-                }
-                .buttonStyle(PlainButtonStyle())
-            }
-        }
-        .padding(4)
-        .background(
-            RoundedRectangle(cornerRadius: 10)
-                .fill(Color(hex: Constants.Colors.cardBackground))
-        )
+        FilledTabSwitcher(options: ChecklistTab.allCases, selected: $selectedTab,
+                          title: \.rawValue, icon: \.icon)
     }
 }
 

@@ -417,7 +417,7 @@ struct SettingsView: View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("This permanently deletes your wedding details, to-dos, favorites, timeline and photo. It can't be undone.\n\nIf you have Pro, it stays with your Apple ID. Tap Restore Purchases to get it back. To stop a subscription, cancel it in your iPhone's Settings.")
+                Text("This permanently deletes your wedding details, to-dos, favorites, timeline and photo. It can't be undone.\n\nDeleting your account doesn't cancel a subscription. Subscriptions are billed by Apple, so to stop one, open the Settings app on your iPhone, tap your name, then Subscriptions.\n\nIf you have Pro, it stays with your Apple ID. Tap Restore Purchases to get it back.")
             }
             .alert("Couldn't delete your account", isPresented: $showDeleteAccountError) {
                 Button("OK", role: .cancel) {}

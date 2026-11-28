@@ -91,7 +91,7 @@ struct BudgetTrackerView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This clears your total, amounts and your own items. Your vendor contacts stay.")
+            Text("This clears your total, costs and your own items. Your vendors stay saved under Vendor contacts on your timeline, with their phone and email. To remove a vendor completely, delete it there.")
         }
     }
 
