@@ -270,6 +270,38 @@ extension WeddingBudget {
         tidy()
     }
 
+    /// "Reset budget" without losing vendors: a fresh budget where every vendor
+    /// stays in its section with no cost, booked check or note. Vendors saved
+    /// only on the timeline join their section too, so the budget lists every
+    /// vendor and re-adding one doesn't make a second copy. The couple's own
+    /// items and the total are cleared; the venue setup is kept.
+    func clearingMoney(contacts: [VendorContact]) -> WeddingBudget? {
+        var fresh = WeddingBudget(setup: setup)
+        let contactIds = Set(contacts.map(\.id))
+        var placed = Set<String>()
+        for (sectionId, lines) in sections ?? [:] {
+            for line in lines {
+                let linked = line.vendorContactId.map(contactIds.contains) ?? false
+                guard linked || line.vendorName != nil else { continue }
+                if let id = line.vendorContactId {
+                    guard !placed.contains(id) else { continue }
+                    placed.insert(id)
+                }
+                fresh.save(BudgetLine(id: line.id, vendorName: line.vendorName,
+                                      vendorContactId: linked ? line.vendorContactId : nil,
+                                      vendorType: line.vendorType), in: sectionId)
+            }
+        }
+        for contact in contacts where !placed.contains(contact.id) {
+            let name = contact.businessName.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty,
+                  let sectionId = BudgetCategory.sectionId(for: contact.category, setup: resolvedSetup) else { continue }
+            fresh.save(BudgetLine(vendorName: name, vendorContactId: contact.id, vendorType: contact.category),
+                       in: sectionId)
+        }
+        return fresh == WeddingBudget() ? nil : fresh
+    }
+
     private mutating func tidy() {
         sections = sections?.filter { !$0.value.isEmpty }
         if sections?.isEmpty == true { sections = nil }
@@ -322,5 +354,68 @@ extension TimelineQuestionnaire {
     func vendorContact(for line: BudgetLine) -> VendorContact? {
         guard let id = line.vendorContactId else { return nil }
         return vendorContacts?.first { $0.id == id }
+    }
+}
+
+extension TimelineQuestionnaire {
+    /// Vendor names match ignoring case and extra spaces.
+    static func vendorKey(_ name: String) -> String {
+        name.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    /// The saved vendor with this name, if there is one.
+    func vendorContact(named name: String) -> VendorContact? {
+        let key = Self.vendorKey(name)
+        guard !key.isEmpty else { return nil }
+        return vendorContacts?.first { Self.vendorKey($0.businessName) == key }
+    }
+
+    /// Points a budget line at its vendor contact so the budget and the
+    /// timeline share one vendor list. A name that matches a saved vendor links
+    /// to it rather than making a second copy. `email` and `phone` are already
+    /// trimmed (nil when blank).
+    mutating func linkVendor(_ line: inout BudgetLine, defaultType: VendorCategory?, email: String?, phone: String?) {
+        guard let name = line.vendorName else {
+            line.vendorContactId = nil
+            return
+        }
+        var contacts = vendorContacts ?? []
+        let type = line.vendorType ?? defaultType
+        let key = Self.vendorKey(name)
+        let linked = line.vendorContactId.flatMap { id in contacts.firstIndex { $0.id == id } }
+        let sameName = contacts.firstIndex { Self.vendorKey($0.businessName) == key }
+
+        let index: Int
+        var matchedByName = false
+        if let linked, Self.vendorKey(contacts[linked].businessName) == key {
+            contacts[linked].businessName = name
+            index = linked
+        } else if let sameName {
+            // Already saved (say, on the timeline): use that one.
+            index = sameName
+            matchedByName = true
+        } else if let linked, !contacts[linked].hasDetails {
+            // A bare name fix: rename in place.
+            contacts[linked].businessName = name
+            index = linked
+        } else {
+            // A different vendor: start a new contact rather than renaming the old one.
+            contacts.append(VendorContact(category: type ?? .other, businessName: name))
+            index = contacts.count - 1
+        }
+
+        if let type, !matchedByName || contacts[index].category == .other {
+            contacts[index].category = type
+        }
+        if matchedByName {
+            // Don't wipe details saved on the timeline with blank fields.
+            if let email { contacts[index].email = email }
+            if let phone { contacts[index].phone = phone }
+        } else {
+            contacts[index].email = email
+            contacts[index].phone = phone
+        }
+        line.vendorContactId = contacts[index].id
+        vendorContacts = contacts
     }
 }

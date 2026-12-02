@@ -155,4 +155,64 @@ final class BudgetTests: XCTestCase {
         let saved = String(data: try JSONEncoder().encode(budget), encoding: .utf8) ?? ""
         XCTAssertFalse(saved.contains("entries"))
     }
+
+    // MARK: - One shared vendor list
+
+    func testResetKeepsVendorsWithNoCost() {
+        let contacts = [
+            VendorContact(id: "c1", category: .florist, businessName: "Lilac & Lace"),
+            VendorContact(id: "c2", category: .dj, businessName: "DJ Sam"),
+            VendorContact(id: "c3", category: .photographer, businessName: "Lens & Light"),  // timeline only
+            VendorContact(id: "c4", category: .photoBooth, businessName: "Snap Booth"),     // no section
+        ]
+        var budget = WeddingBudget(total: 40_000, setup: .tent)
+        var dj = BudgetLine(amount: 2_000, vendorName: "DJ Sam", vendorContactId: "c2", vendorType: .dj, isBooked: true, note: "Paid")
+        dj.id = "dj"
+        budget.sections = [
+            "floral-decor": [line(3_000, booked: true, vendor: "Lilac & Lace", contact: "c1"), line(500)],
+            "music": [dj],
+        ]
+        budget.customLines = [BudgetLine(title: "Favors", amount: 400)]
+
+        let fresh = budget.clearingMoney(contacts: contacts)!
+        XCTAssertNil(fresh.total)
+        XCTAssertEqual(fresh.setup, .tent, "the venue setup isn't money")
+        XCTAssertNil(fresh.customLines)
+        XCTAssertEqual(fresh.totalPlanned, 0)
+        XCTAssertEqual(fresh.sections?["floral-decor"]?.map(\.vendorContactId), ["c1"], "the unnamed cost goes")
+        let keptDJ = fresh.sections?["music"]?.first
+        XCTAssertEqual(keptDJ?.id, "dj")
+        XCTAssertEqual(keptDJ?.vendorType, .dj)
+        XCTAssertNil(keptDJ?.amount)
+        XCTAssertFalse(keptDJ?.booked ?? true)
+        XCTAssertNil(keptDJ?.note)
+        XCTAssertEqual(fresh.sections?["photo-video"]?.first?.vendorContactId, "c3", "timeline-only vendors join their section")
+        XCTAssertFalse(fresh.containsVendor(id: "c4"))
+
+        XCTAssertNil(WeddingBudget(total: 10_000).clearingMoney(contacts: []), "nothing left means no budget")
+    }
+
+    func testTypingASavedVendorsNameLinksToIt() {
+        var q = TimelineQuestionnaire()
+        q.vendorContacts = [VendorContact(id: "c1", category: .florist, businessName: "Lilac & Lace", phone: "555-0100")]
+        var newLine = BudgetLine(vendorName: "  lilac &  LACE ")
+        q.linkVendor(&newLine, defaultType: .florist, email: nil, phone: nil)
+        XCTAssertEqual(newLine.vendorContactId, "c1")
+        XCTAssertEqual(q.vendorContacts?.count, 1, "no second copy")
+        XCTAssertEqual(q.vendorContacts?.first?.phone, "555-0100", "blank fields don't wipe saved details")
+
+        var other = BudgetLine(vendorName: "Bloom Co")
+        q.linkVendor(&other, defaultType: .florist, email: "hi@bloom.co", phone: nil)
+        XCTAssertEqual(q.vendorContacts?.count, 2)
+        XCTAssertEqual(q.vendorContacts?.last?.email, "hi@bloom.co")
+        XCTAssertEqual(q.vendorContact(named: "BLOOM CO")?.id, other.vendorContactId)
+
+        // Renaming a linked line to another saved vendor's name moves the link.
+        let bloomId = other.vendorContactId
+        other.vendorName = "Lilac & Lace"
+        q.linkVendor(&other, defaultType: .florist, email: nil, phone: nil)
+        XCTAssertEqual(other.vendorContactId, "c1")
+        XCTAssertEqual(q.vendorContacts?.first(where: { $0.id == bloomId })?.businessName, "Bloom Co",
+                       "the other vendor isn't renamed")
+    }
 }

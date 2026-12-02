@@ -312,30 +312,19 @@ final class TimelineStore: ObservableObject {
                 line.vendorType = section.vendorTypes.count == 1 ? section.defaultVendorType : nil
             }
 
-            if let name = line.vendorName {
-                var contacts = q.vendorContacts ?? []
-                let type = line.vendorType ?? section?.defaultVendorType
-                let linked = line.vendorContactId.flatMap { id in contacts.firstIndex { $0.id == id } }
-                let index: Int
-                if let linked, contacts[linked].businessName == name || !contacts[linked].hasDetails {
-                    // Same vendor, or a bare name fix: update in place.
-                    contacts[linked].businessName = name
-                    if let type { contacts[linked].category = type }
-                    index = linked
-                } else {
-                    // A different vendor: start a new contact rather than renaming the old one.
-                    contacts.append(VendorContact(category: type ?? .other, businessName: name))
-                    index = contacts.count - 1
-                }
-                contacts[index].email = cleaned(vendorEmail)
-                contacts[index].phone = cleaned(vendorPhone)
-                line.vendorContactId = contacts[index].id
-                q.vendorContacts = contacts
-            } else {
-                line.vendorContactId = nil
-            }
+            q.linkVendor(&line, defaultType: section?.defaultVendorType,
+                         email: cleaned(vendorEmail), phone: cleaned(vendorPhone))
 
             var budget = q.budget ?? WeddingBudget()
+            // Adding a vendor that's already listed in this section fills in
+            // that row instead of listing them twice.
+            if isNew, let sectionId, let name = line.vendorName,
+               let existing = budget.sections?[sectionId]?.first(where: { other in
+                   if let id = line.vendorContactId, other.vendorContactId == id { return true }
+                   return other.vendorName.map { TimelineQuestionnaire.vendorKey($0) == TimelineQuestionnaire.vendorKey(name) } ?? false
+               }) {
+                line.id = existing.id
+            }
             budget.save(line, in: sectionId)
             q.budget = budget
         }
@@ -352,10 +341,19 @@ final class TimelineStore: ObservableObject {
         AnalyticsService.shared.logBudgetEdited(action: "delete", lineId: sectionId ?? "custom")
     }
 
-    /// Clears the budget. Vendor contacts it created stay.
-    func resetBudget() {
-        update { $0.budget = nil }
-        AnalyticsService.shared.logBudgetEdited(action: "reset", lineId: "all")
+    /// Clears the money: total, costs, booked checks and the couple's own items.
+    /// Vendors stay in their sections with no cost. With `includingVendors`,
+    /// every vendor contact is deleted too.
+    func resetBudget(includingVendors: Bool = false) {
+        update { q in
+            if includingVendors {
+                q.budget = nil
+                q.vendorContacts = nil
+            } else {
+                q.budget = (q.budget ?? WeddingBudget()).clearingMoney(contacts: q.vendorContacts ?? [])
+            }
+        }
+        AnalyticsService.shared.logBudgetEdited(action: includingVendors ? "reset_all" : "reset", lineId: "all")
     }
 
     private func editOverride(_ itemId: String, _ change: (inout TimelineOverride) -> Void) {

@@ -18,6 +18,7 @@ struct BudgetTrackerView: View {
     @State private var editingTotal = false
     @State private var editingLine: LineEditing?
     @State private var confirmReset = false
+    @State private var confirmResetAll = false
 
     private var q: TimelineQuestionnaire { store.questionnaire }
     private var budget: WeddingBudget { q.budget ?? WeddingBudget() }
@@ -86,12 +87,23 @@ struct BudgetTrackerView: View {
                              choosesCategory: editing.choosesCategory, store: store)
         }
         .confirmationDialog("Reset your budget?", isPresented: $confirmReset, titleVisibility: .visible) {
-            Button("Clear my budget", role: .destructive) {
+            Button("Clear costs, keep vendors", role: .destructive) {
                 store.resetBudget()
+            }
+            Button("Start over, including vendors", role: .destructive) {
+                confirmResetAll = true
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This clears your total, costs and your own items. Your vendors stay saved under Vendor contacts on your timeline, with their phone and email. To remove a vendor completely, delete it there.")
+            Text("Clearing costs removes your total, amounts, booked checks and your own items. Your vendors stay listed with no cost, and stay in Vendor contacts on your timeline.")
+        }
+        .alert("Delete every vendor too?", isPresented: $confirmResetAll) {
+            Button("Start over", role: .destructive) {
+                store.resetBudget(includingVendors: true)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This clears your budget and deletes every vendor in Vendor contacts on your timeline, with their phone numbers and emails. It can't be undone.")
         }
     }
 
@@ -766,6 +778,22 @@ struct BudgetLineEditor: View {
         }
     }
 
+    /// The saved vendor contact this line points at, if it still exists.
+    private var linkedContact: VendorContact? {
+        guard let id = line.vendorContactId else { return nil }
+        return store.questionnaire.vendorContacts?.first { $0.id == id }
+    }
+
+    /// Saved vendors of this section's kinds that aren't in the budget yet,
+    /// offered first so adding one doesn't make a second copy.
+    private var vendorPicks: [VendorContact] {
+        guard isNew, let section else { return [] }
+        return savedContacts.filter {
+            section.vendorTypes.contains($0.category)
+                && (!budget.containsVendor(id: $0.id) || $0.id == line.vendorContactId)
+        }
+    }
+
     private func suggestionText(_ category: BudgetCategory) -> String {
         let share = "Suggested: \(Int(category.percent))% of your budget"
         guard let amount = budget.suggested(for: category) else { return share }
@@ -834,14 +862,26 @@ struct BudgetLineEditor: View {
             }
             .confirmationDialog(choice == .own ? "Delete this item?" : "Remove this vendor?",
                                 isPresented: $confirmDelete, titleVisibility: .visible) {
-                Button(choice == .own ? "Delete" : "Remove", role: .destructive) {
-                    store.deleteBudgetLine(id: line.id)
-                    dismiss()
+                if let contact = linkedContact {
+                    Button("Remove from budget only", role: .destructive) {
+                        store.deleteBudgetLine(id: line.id)
+                        dismiss()
+                    }
+                    Button("Also delete from Vendor contacts", role: .destructive) {
+                        store.deleteBudgetLine(id: line.id)
+                        store.deleteVendorContact(id: contact.id)
+                        dismiss()
+                    }
+                } else {
+                    Button(choice == .own ? "Delete" : "Remove", role: .destructive) {
+                        store.deleteBudgetLine(id: line.id)
+                        dismiss()
+                    }
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                if choice != .own, line.vendorContactId != nil {
-                    Text("They'll stay in your vendor contacts on the timeline.")
+                if let contact = linkedContact {
+                    Text("\(contact.businessName) is also in Vendor contacts on your timeline. Keep them there, or delete them everywhere?")
                 }
             }
         }
@@ -928,8 +968,29 @@ struct BudgetLineEditor: View {
 
     private var vendorFields: some View {
         VStack(alignment: .leading, spacing: 6) {
-            SubLabel(text: "Vendor")
+            if !vendorPicks.isEmpty {
+                SubLabel(text: "Your vendors")
+                VendorPickList(picks: vendorPicks, selectedId: line.vendorContactId) { contact in
+                    HapticManager.shared.buttonTap()
+                    if line.vendorContactId == contact.id {
+                        clearVendor()
+                    } else {
+                        choose(contact)
+                    }
+                }
+                .padding(.bottom, 8)
+            }
+
+            SubLabel(text: vendorPicks.isEmpty || vendorPicks.contains { $0.id == line.vendorContactId }
+                     ? "Vendor" : "Or a new vendor")
             AnswerTextField(placeholder: "Business name", text: $line.vendorName.orEmpty)
+            if isNew, line.vendorContactId == nil, let name = line.vendorName,
+               let match = store.questionnaire.vendorContact(named: name) {
+                Text("\(match.businessName) is already in your vendor contacts. We'll use that one.")
+                    .font(.system(size: 12))
+                    .foregroundColor(TimelineStyle.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if !savedContacts.isEmpty {
                 Menu {
                     ForEach(savedContacts) { contact in
@@ -999,6 +1060,13 @@ struct BudgetLineEditor: View {
         }
     }
 
+    private func clearVendor() {
+        line.vendorName = nil
+        line.vendorContactId = nil
+        email = ""
+        phone = ""
+    }
+
     private func save() {
         HapticManager.shared.success()
         var saved = line
@@ -1013,5 +1081,42 @@ struct BudgetLineEditor: View {
         }
         store.saveBudgetLine(saved, sectionId: sectionId, vendorEmail: email, vendorPhone: phone)
         dismiss()
+    }
+}
+
+/// Saved vendors to pick from, one per row; the picked one is filled in.
+private struct VendorPickList: View {
+    let picks: [VendorContact]
+    let selectedId: String?
+    let onTap: (VendorContact) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(picks) { contact in
+                let isSelected = contact.id == selectedId
+                Button(action: { onTap(contact) }) {
+                    HStack(spacing: 10) {
+                        Image(systemName: isSelected ? "checkmark.circle.fill" : "plus.circle")
+                            .font(.system(size: 18))
+                            .foregroundColor(isSelected ? .white : TimelineStyle.rose)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(contact.businessName)
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundColor(isSelected ? .white : TimelineStyle.text)
+                            Text(contact.category.label)
+                                .font(.system(size: 12))
+                                .foregroundColor(isSelected ? .white.opacity(0.85) : TimelineStyle.secondary)
+                        }
+                        Spacer()
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(isSelected ? TimelineStyle.ink : TimelineStyle.cream))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(TimelineStyle.border, lineWidth: isSelected ? 0 : 1))
+                }
+                .buttonStyle(PlainButtonStyle())
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+        }
     }
 }
