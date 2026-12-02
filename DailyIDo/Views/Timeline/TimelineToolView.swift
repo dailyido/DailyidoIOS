@@ -108,8 +108,8 @@ struct TimelineIntroView: View {
                 Image("champagne-glasses")
                     .resizable()
                     .scaledToFit()
-                    .frame(height: 130)
-                    .padding(.top, 12)
+                    .frame(height: 72)
+                    .padding(.top, 4)
 
                 VStack(spacing: 10) {
                     Text("Build your wedding\nweekend timeline")
@@ -133,18 +133,30 @@ struct TimelineIntroView: View {
                 .padding(18)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: 18).fill(TimelineStyle.cream))
-
-                VStack(spacing: 12) {
-                    PrimaryButton(title: startTitle, action: onStart)
-                    if !isLocked && store.hasStarted && store.questionnaire.isReadyToBuild {
-                        SecondaryButton(title: "Build with what I've answered", action: onBuild)
-                    }
-                    Text("This will take 5–10 minutes")
-                        .font(.system(size: 13))
-                        .foregroundColor(TimelineStyle.secondary)
-                }
             }
-            .padding(24)
+            .padding(.horizontal, 24)
+            .padding(.top, 12)
+            .padding(.bottom, 24)
+        }
+        // The buttons stay pinned to the bottom so they're never below the fold.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 12) {
+                PrimaryButton(title: startTitle, action: onStart)
+                if !isLocked && store.hasStarted && store.questionnaire.isReadyToBuild {
+                    SecondaryButton(title: "Build with what I've answered", action: onBuild)
+                }
+                Text("This will take 5–10 minutes")
+                    .font(.system(size: 13))
+                    .foregroundColor(TimelineStyle.secondary)
+            }
+            .padding(.horizontal, 24)
+            .padding(.top, 12)
+            .padding(.bottom, 12)
+            .background(
+                Color(hex: Constants.Colors.background)
+                    .shadow(color: .black.opacity(0.06), radius: 8, x: 0, y: -4)
+                    .ignoresSafeArea(edges: .bottom)
+            )
         }
         .background(Color(hex: Constants.Colors.background).ignoresSafeArea())
     }
